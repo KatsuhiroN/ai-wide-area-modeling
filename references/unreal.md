@@ -35,7 +35,7 @@
 - **新しいレベル**: `LevelEditorSubsystem.new_level_from_template(パス, "/Engine/Maps/Templates/Template_Default")`。床は `Floor` というラベルのアクター。
 - **レベルを複製して別案を作るとき**: `EditorAssetLibrary.duplicate_asset(レベル)` の直後に `load_level` すると、エディタが Fatal error（World Memory Leaks）で落ちた。`new_level_from_template(新しいパス, 元のレベル)` なら、照明・PostProcessVolume・GameMode・PlayerStart ごと複製して開ける。その後、元のメッシュのアクターを消して別案（復元案など）を置く。
 - **ユーザーが Play（PIE）中は、アセットの読み込み・編集が失敗する**（`load_asset` が None）。作業の前に `IsPIERunning` を見て、Play 中なら待つか、ユーザーに止めてもらう（勝手に止めない）。エディタの画面が隠れている・最小化されていると `CaptureEditorViewport` は断られる（`ListEditorViewports` の `bIsVisible`）。前面に出してもらう。
-- **撮影**: `SceneCaptureToolset.Capture`（画面外の描画）は時間方向の履歴が無く、Lumen とスカイライトが入らないので影が真っ黒に写る。**エディタのビューポートを使う**: ゲームビュー＋リアルタイムにして `SetCameraTransform` → 数秒待つ → `CaptureEditorViewport`。画角は `set_level_viewport_fov` で広めにして、中央を切り出す（`ue_viewport_cap.py set <比較フォルダ>`: `cmp_set.py` の `cameras.json` の姿勢をそのまま使い、写真・Blender の比較レンダーと並べる。任意の視点は `pose`）。
+- **撮影**: `SceneCaptureToolset.Capture`（画面外の描画）は時間方向の履歴が無く、Lumen とスカイライトが入らないので影が真っ黒に写る。**エディタのビューポートを使う**: ゲームビュー＋リアルタイムにして `SetCameraTransform` → 数秒待つ → `CaptureEditorViewport`。画角は `set_level_viewport_fov` で広めにして、中央を切り出す（`ue_viewport_cap.py set <比較フォルダ>`: `cmp_set.py` の `cameras.json` の姿勢をそのまま使い、写真・Blender の比較レンダーと並べる。任意の視点は `pose`）。**ビューポートより大きい静止画**（1920 × 1080 など）は、`unreal.AutomationLibrary.take_high_res_screenshot(幅, 高さ, パス)` で撮る（実例のエディタのビューポートは高さ 669 px しか無かった）。
 - **室内が真っ暗なとき**: まず表示フラグ `VisualizeHDR` を入れて撮り、平均 EV100 と EV の下限・上限を読む。実例では、室内は EV −6.4 で、自分で入れた下限 −2 に張り付いて 4 段ぶん暗く写っていた（下限を −10 にして解決）。プロジェクトによっては `r.DefaultFeature.AutoExposure=False` なので、無限の PostProcessVolume でヒストグラム測光（低 30 %〜高 75 %、明るい窓に引きずられない）を入れる。Lumen の設定（HitLighting）を変えても、建物を部品に分けても、露出が原因なら直らない。
 - **光の絶対量**: テンプレートの太陽は 6 lux で、屋外が EV 2 前後、室内は EV −7〜−9 になり、露出計の範囲（ヒストグラムの下限 EV −10）からはみ出して室内だけ暗いままになる。太陽を 400 lux 程度に上げると（空は SkyAtmosphere で連動）、屋外も室内も測光の範囲に入る。
 - **室内が青白くかすむ**: テンプレートの ExponentialHeightFog は壁に遮られず室内にもかかる。密度を 1/10 以下にし、開始距離を 30 m にすると消えた。スカイライトの青みは `light_color` を少し暖色にして抑える。
@@ -85,6 +85,32 @@
 - **閉じた戸は歩行者を止める**（実例での指摘: 「扉が全部閉まっていて入れない」）。UE 用の書き出しでは引き戸を開けた状態にする（生成スクリプトに「全部開ける」スイッチを作り、.blend は閉じたまま）。確認は全戸口を自動で歩かせる（`ue_walk_check.py <tests.json>`: PIE を 1 回起動し、`pawn.set_actor_location` と `controller.set_control_rotation` で戸口の 1 m 手前へ移して `ApplyInput`、壁の線を 0.5 m 以上越えたら合格。2 枚・4 枚の引き戸は開口の半分に寄るので、空いている側の中央を通す。家具の上に出た場合に備えて反対側からも試す）。
 - **歩行の確認は実際に歩かせる**（UE 5.9）: `StartPIE`（`options.startTransform` で任意の位置から）→ `InputToolset.ApplyInput`（`/Game/Input/Actions/IA_Move` に (0, 1, 0) を数秒）→ `GameplayStatics.get_player_pawn(get_game_world(), 0)` の位置と z（床の高さ＋カプセルの半高か）を読む。戸口ごとに外から中へ歩かせ、止まった位置で通れたかを判定する（`ue_walk_check.py`。戸口の一覧はモデルのパラメータから作る）。ゲーム画面は `CaptureGameViewport`（`world` = ListWorlds の PIE、`maxResolution` 必須）。
 - `StartPIE` / `IsPIERunning` / `StopPIE` で起動を確かめる。PIE のアクターは `find_actors` で `UEDPIE_0_...` のパスで見つかる。キャラクターの z がカプセルの半分の高さ（約 94 cm）なら地面に立っている。
+
+## 芝・草むら・生垣は Foliage で（UE 5.9。`ue_foliage.py`）
+- **芝・下草・刈り込みの生垣は、UE の Foliage（FoliageType アセット＋InstancedFoliageActor）で敷く**（実例での指示）。1 つの大きなメッシュ（葉を全部焼き込んだ生垣など）や、Megaplants の木・低木を小さく縮めた物で代用しない: 縮めた低木は枝だけの枯れ木に見え、多面体の芯は近くで面の角が見えた。
+- Python から使える: `unreal.InstancedFoliageActor.add_instances(world, foliage_type, transforms)`、`remove_all_instances(world, foliage_type)`。FoliageType は `create_asset(名前, フォルダ, unreal.FoliageType_InstancedStaticMesh, unreal.FoliageType_InstancedStaticMeshFactory())` で作り、`mesh`、`cull_distance`（`Int32Interval`、cm）、`cast_shadow`、`body_instance` の当たり判定（NoCollision）を設定する。1 回の呼び出しで 6,000 本ずつ足すと、数万本が数十秒で入る。Foliage はレベルに保存され、エディタの Foliage モードでそのまま手で直せる（スクリプトの配置を消さずに足し引きできる）。
+- **株のメッシュは Blender で作る**（ダウンロード不要）: 芝の株（細い葉 30 本前後、高さ 0.06〜0.22 m、1 株 250 三角形前後）、背の高い草（0.25〜0.75 m）、生垣の小枝の房（小さな葉 100 枚前後）。UV の v を根元 0・先端 1 にしておき、両面・Two Sided Foliage のマテリアルで根元→先端の色と株ごとのむら（PerInstanceRandom）を付ける。アルファの抜きは使わず葉を形で作ると、Nanite がそのまま効く（全株 Nanite）。FBX で V が反転するので、UE では V = 1 が根元。
+- **配置は測った地面の区分から作る**: 芝の区分のセルに 0.2〜0.3 m 間隔のジッター格子（カメラが通る近くは密に、50 m より先は間引く）、流れ・池の縁・木の根元・刈り残しの斑は背の高い草、舗装・砂利・水・建物の下は置かない。高さは **Blender の地面メッシュと同じ式**（セルの角＝周りのセルの平均、セルの中は双線形）で出す。違う補間にすると、株が地面から浮くか沈む。生垣は、生垣の芯（立体）の表面に面積比で点を撒き（40〜50 本/m²）、法線の向きに小枝の房を立てる（`[x, y, z, nx, ny, nz, 回転, 拡大]`）。芯は暗い色にして、葉の隙間から見えても目立たなくする。
+- 見え方の目安（実例）: 芝 6 万本・草むら 9 千本・生垣 1.6 万本で、ビューポートと Movie Render Queue の描画時間はほとんど変わらなかった。芝の株の下の地面の色を暗くしないと、株の間から明るい黄緑が見えて「まばら」に見える（芝の地面は線形 (0.04, 0.07, 0.02) 程度）。芝の cull は 35〜55 m（遠くは地面の色で足りる）、生垣は 120〜160 m。
+- **既製の植物アセットを Foliage で敷く**（畑の作物・花壇など、同じ株を数千〜数万並べる物）: UE の MCP に `FabToolset` があれば、ブラウザで落とさずに Fab から直接プロジェクトへ入れられる（`SearchFabListings` → その結果の `listingId`・`title`・`installOptions` の 1 つを `InstallFabListing` に渡す。ファイルが複数あると `choose-file` が返るので、選んだ `fileId` を付けてもう一度呼ぶ。取り込みは非同期なので、数十秒待ってからアセットレジストリで確かめる）。無料でも取得はユーザーの了解を得てから。Quixel Megascans の植物は、株のバリエーション（`SM_..._VarA` など）ごとに **FoliageType も一緒に入る**ので、そのまま `add_instances` に渡せる。
+  - 検索語は植物名だけにする（「〜 plant」と足すと、Megascans の本命が出ず、単体モデルばかり掛かった）。
+  - **茎 1 本だけの単体モデルは、畝に並べると小さな針葉樹の列に見える**。根元から何本も立つ「株」のアセットを選ぶ。どうしても単体しか無ければ、1 か所に 3 本を外向きに傾けて束ねる。
+  - 数万株を置くときは、株のメッシュの **Nanite を有効に**する（Megascans の取り込み直後は無効だった）。5 万株でも描画時間はほとんど変わらなかった。
+  - 並べ方: 畝間 0.5〜0.7 m・株間 0.3〜0.4 m で土がほぼ隠れる。株は種類を混ぜ、向きと大きさ（0.95〜1.35 倍）を散らす。株の下の地面は土の色にして、同じ範囲に芝や草むらの Foliage を置かない。
+- **試し撮りの注意**: エディタでレベルシーケンスが開いたままだと、ビューポートのカメラと太陽がシーケンスに固定され、指定した視点・時刻で撮れないことがある（撮れた画が別のカットになっていたら、これを疑う）。
+
+## 地面は Landscape にできる（UE 5.9。`ue_landscape.py`）
+- **使いどころ**: 地面をセルごとのメッシュで作ると、芝・砂利・土の境が階段状になり、くっきり切れる。Landscape にすると、地表をレイヤーの重みで塗り分けるので境がなだらかに混ざり、エディタの Landscape モードで後から高さをならしたり塗り直したりできる（実例での要望で切り替えた）。
+- **Python から作れる**（`unreal.LandscapeEditorSubsystem`、エディタサブシステム）: `create_landscape(location, rotation, scale, component_count, sections_per_component, quads_per_section, material)` → `add_target_layer` / `create_target_layer_info` / `set_target_layer_info` → `import_heightmap_from_file(landscape, 編集レイヤー名, png)` → `import_weightmap_from_file(landscape, 編集レイヤー名, レイヤー名, png)`。編集レイヤー名は `get_edit_layer_names(landscape)[0]`（既定は "Layer"）。
+  - 解像度は 63 × コンポーネント数 + 1（8 → 505、16 → 1009、32 → 2017）。先に欲しい頂点数と間隔を決める（例: 1009 頂点・0.5 m 間隔 = 504 m 四方）。スケールは (間隔 cm, 間隔 cm, Z)。
+  - **高さ PNG は 16 bit**。格納値 = 32768 + 高さ(cm) × 128 ÷ Z スケール。Z スケール 10 なら 1 段 0.78 mm、範囲は約 ±25 m。山地のように高低差が大きいときは Z スケールを上げる。
+  - **画像の向き**: 列 i ↔ UE の X、行 j ↔ UE の Y（下へ増える）。モデルの y は UE で符号が逆なので、行 j ↔ モデル y = 半幅 − 間隔 × j として書き出す。取り込み後に `get_heightmap_data(landscape, "")` で、原点など既知の点の高さを読んで確かめる。
+  - 重み PNG は 8 bit、レイヤーごとに 1 枚。各頂点で 1 つのレイヤーを 255 にしてから 1 画素ほどぼかし、合計が 1 になるよう正規化すると、境が 0.5〜1 m 幅で混ざる。重みを書くには、そのレイヤーに LayerInfo が要る。
+- **高さは、それまでの地面メッシュと同じ関数から作る**。そうすると、草・木・建物・水面を置き直さずにそのまま合う（実例では置き直し無しで、浮きも埋もれも出なかった）。
+- **マテリアル**: レイヤーごとの色を `MaterialExpressionLandscapeLayerWeight`（`parameter_name` = レイヤー名、入力 `Layer` と `Base`）で直列につなぐ。`LandscapeEditorSubsystem.retrieve_target_layer_names_from_material(material)` でレイヤー名が読めれば正しく組めている。**コンパイルに失敗すると、Landscape 全体が既定の市松模様になる**: `MaterialEditingLibrary.get_material_error_expressions(material)` で原因のノードを調べる（実例: スカラーの重み 2 つを AppendVector でまとめたらエラー。Custom ノードへは別々の入力で渡す）。
+- **メッシュのまま残す物**: 道路・駐車場・園路・花壇など縁が直線や円弧の物（Landscape の 5〜7 cm 上に重ねる）、池の水面、縁石。Landscape に置き換えた地面メッシュは配置から外す。Landscape の範囲の外に続く平らな地面は、元のメッシュを 20〜30 cm 下げて残すと、境目が見えず、重なってもチラつかない。
+- **遠景の山・丘も Landscape にできる**（1 つのレベルに複数置ける）: 対象のまわりは細かい Landscape（0.5 m 間隔）、その外側に粗い Landscape（3 m 間隔・3 km 四方、Z スケール 100 で ±256 m）を重ねる。粗い方は、細かい方の下になる頂点を 1 m 下げ、細かい方の縁から外は同じ高さにして継ぐ。`ue_landscape.py` は設定の `label` ごとに別の Landscape とマテリアルを作る。**LayerInfo は 1 つの Landscape でしか使えない**ので、2 つ目のレイヤーには別の名前を付ける（`FarGrass` など）。丘の上に立つ木は、同じ高さの式で根元の高さを出して置き直す。
+- **切り替えたら歩行テストをやり直す**（当たり判定が Landscape に変わる）。屋外の地面・踏み段・橋・舗装の上も試す。Blender には Landscape が無いので、Blender 側の地面はメッシュのまま。
 
 ## 動く物: 花びら・落ち葉・雪（Niagara、UE 5.9。`ue_niagara_fall.py`）
 - `ue_niagara_fall.py <config.json>`: マテリアル（スプライトの UV から花びら・葉・円の形を抜く。両面、少し発光）→ システム → 発生箱ごとのアクター。発生箱は 1 m で、アクターの拡大がそのまま箱の大きさになる（木 1 本に 1 つ、樹冠の大きさに合わせる）。

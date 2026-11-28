@@ -59,7 +59,7 @@ Then ask Claude Code, for example:
 |---|---|
 | `SKILL.md` | the procedure itself (what the agent reads first) |
 | `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, notes on LichtFeld, Unreal and Three.js |
-| `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, a shader check page for Three.js) |
+| `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, a shader check page and a night-sky module (stars, Moon, planets) for Three.js) |
 | `recipes/` | recipes and example settings per scene type (elevated road and street, temple gate and grounds, dam and spillway, wooden school: ruin and restoration with a Three.js page) |
 
 ## Environment variables
