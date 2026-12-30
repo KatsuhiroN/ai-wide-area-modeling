@@ -15,6 +15,9 @@ It does not paste photos on as textures. The agent reads dimensions from point-c
 - Finishing loop: renders the final look with the photo's pose and lens, traces each difference to its cause and fixes it
 - Ports the finished model to Unreal Engine (optional)
 - Publishes it as a Three.js page for the browser (optional)
+- Checks long captures for lean and bending of the SfM result and straightens them; makes its own dense cloud from 360° photos when only sparse points exist (optional)
+- Makes comparison and making-of films: photo (3DGS) | render | solid model from the same moving camera, captions in Japanese and English, music made with numpy (optional)
+- Puts people in period clothes into a restored place (optional; the faces are never those of real people)
 
 ## Requirements
 
@@ -25,6 +28,8 @@ It does not paste photos on as textures. The agent reads dimensions from point-c
 | Python 3 with `numpy` and `Pillow` | yes | analysis scripts |
 | SfM result in COLMAP format (`cameras` / `images` / `points3D`, plus the photos) | yes | poses, photos, points. Results from other SfM software work once exported to COLMAP format |
 | [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | required for 360° cameras | converts a Metashape spherical SfM result into the COLMAP-format cubemap dataset this skill reads (`cameras.txt` / `images.txt` / `points3D.txt`, six face images) plus `dense.ply` |
+| Python packages `scipy`, `opencv-python` | for some tools | dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
+| PyTorch and an NVIDIA GPU | optional | own dense cloud from 360° photos (`pano_mvs.py`) |
 | LichtFeld Studio and its MCP | optional | referring to a 3D Gaussian Splatting scene |
 | Unreal Engine and its MCP | optional | porting to a game engine |
 
@@ -58,9 +63,9 @@ Then ask Claude Code, for example:
 | Path | Contents |
 |---|---|
 | `SKILL.md` | the procedure itself (what the agent reads first) |
-| `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, notes on LichtFeld, Unreal and Three.js |
-| `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, a shader check page and a night-sky module (stars, Moon, planets) for Three.js) |
-| `recipes/` | recipes and example settings per scene type (elevated road and street, temple gate and grounds, dam and spillway, wooden school: ruin and restoration with a Three.js page) |
+| `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, films, people, notes on LichtFeld, Unreal and Three.js |
+| `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, dense clouds and their sections, rendering and checking of films, a shader check page and a night-sky module (stars, Moon, planets) for Three.js) |
+| `recipes/` | recipes and example settings per scene type (elevated road and street, temple gate and grounds, dam and spillway, wooden school: ruin and restoration with a Three.js page, traditional Japanese house), with example code for building parts, plants, statues and films |
 
 ## Environment variables
 
@@ -97,6 +102,7 @@ The skill describes how to use the following, but none of them is included. Get 
 
 - [Blender](https://www.blender.org/), Metashape, [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html), [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio), [COLMAP](https://colmap.github.io/), Unreal Engine
 - [Poly Haven](https://polyhaven.com/) textures, plant assets for Unreal Engine
+- [MPFB](https://static.makehumancommunity.org/mpfb.html), a Blender add-on whose base body and targets (CC0) the examples with people read
 - [GSI elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) (Geospatial Information Authority of Japan; attribution is required when you use them)
 
 ## License

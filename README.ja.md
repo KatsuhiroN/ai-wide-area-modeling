@@ -15,6 +15,9 @@
 - 仕上げの往復: 撮影写真と同じ姿勢・画角で最終レンダーを描き、差分を原因まで掘って直す
 - できたモデルを Unreal Engine に移す（任意）
 - できたモデルを Three.js のページにしてブラウザで見せる（任意）
+- 長く歩いた撮影の、SfM の傾きと反りを測って直す。疎な点しか無いときは、360° の写真から密な点群を自分で作る（任意）
+- 比較動画とメイキング動画を作る: 写真（3DGS）｜レンダー｜無地のモデルを同じカメラの動きで並べる、日本語と英語の字幕、numpy で合成した音楽（任意）
+- 復元した場所に、当時の服を着た人を入れる（任意。顔は実在の人にしない）
 
 ## 必要な物
 
@@ -25,6 +28,8 @@
 | Python 3 と `numpy`・`Pillow` | 必須 | 解析スクリプト |
 | COLMAP 形式の SfM 結果（`cameras` / `images` / `points3D`、写真） | 必須 | カメラ姿勢・写真・点群。他の SfM ソフトの結果も、COLMAP 形式に書き出せば使えます |
 | [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | 360°カメラで撮る場合は必須 | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
+| Python の `scipy`・`opencv-python` | 一部の道具で必要 | 密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
+| PyTorch と NVIDIA の GPU | 任意 | 360° の写真から密な点群を作るとき（`pano_mvs.py`） |
 | LichtFeld Studio と、その MCP | 任意 | 3D Gaussian Splatting を参照するとき |
 | Unreal Engine と、その MCP | 任意 | ゲームエンジンへ移すとき |
 
@@ -58,9 +63,9 @@ Claude Code で、たとえば次のように頼むと使われます。
 | 場所 | 内容 |
 |---|---|
 | `SKILL.md` | 手順の本体（エージェントが最初に読む） |
-| `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、LichtFeld / Unreal / Three.js の注意 |
-| `scripts/` | 汎用の道具（座標系の設定、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
-| `recipes/` | シーンの種類ごとのレシピと実例の設定値（高架と街路、寺社の門と境内、ダムと洪水吐、木造校舎: 廃墟と復元・Three.js のページ付き） |
+| `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、動画と人物の作り方、LichtFeld / Unreal / Three.js の注意 |
+| `scripts/` | 汎用の道具（座標系の設定、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、密な点群とその断面、動画の描画と点検、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
+| `recipes/` | シーンの種類ごとのレシピと実例の設定値（高架と街路、寺社の門と境内、ダムと洪水吐、木造校舎: 廃墟と復元・Three.js のページ付き、日本の伝統的な木造住宅）と、部材・植物・像・動画のコードの例 |
 
 ## 環境変数
 
@@ -97,6 +102,7 @@ Claude Code で、たとえば次のように頼むと使われます。
 
 - [Blender](https://www.blender.org/)、Metashape、[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)、[LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio)、[COLMAP](https://colmap.github.io/)、Unreal Engine
 - [Poly Haven](https://polyhaven.com/) のテクスチャ、Unreal Engine 用の植物アセット
+- [MPFB](https://static.makehumancommunity.org/mpfb.html)（Blender のアドオン。人物の実例が、その素体と変形のデータ（CC0）を読み込みます）
 - [国土地理院の標高タイル](https://maps.gsi.go.jp/development/ichiran.html)（利用するときは出典の明記が必要です）
 
 ## ライセンス

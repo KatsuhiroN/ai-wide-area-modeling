@@ -70,6 +70,8 @@ else:
     cd = bpy.data.cameras.get("_ViewCam") or bpy.data.cameras.new("_ViewCam")
     ob = bpy.data.objects.get("_ViewCam") or bpy.data.objects.new("_ViewCam", cd)
     if ob.name not in sc.collection.objects: sc.collection.objects.link(ob)
+    marks = [(m, m.camera) for m in sc.timeline_markers if m.camera]          # a marker bound to a camera would take the camera back in every render
+    for m, _ in marks: m.camera = None
     sc.camera = ob; sc.render.engine = 'BLENDER_WORKBENCH'; sc.render.film_transparent = True
     sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
     sc.display.shading.light = 'STUDIO'; sc.display.shading.color_type = cfg.get("color_type", "MATERIAL")
@@ -81,6 +83,7 @@ else:
             sc.render.filepath = os.path.join(od, "bl_" + os.path.splitext(c["name"])[0] + ".png")
             bpy.ops.render.render(write_still=True); done.append(c["name"])
     finally:
+        for m, c_ in marks: m.camera = c_
         sc.camera = keep["cam"]; sc.render.resolution_x, sc.render.resolution_y = keep["rx"], keep["ry"]
         sc.render.resolution_percentage = keep["pct"]; sc.render.engine = keep["eng"]; sc.render.film_transparent = keep["film"]
         sc.display.shading.color_type = keep["ct"]; sc.render.filepath = keep["fp"]

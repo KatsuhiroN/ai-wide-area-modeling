@@ -23,6 +23,13 @@ LFS の画面上で写真を 3DGS に重ねて見る操作は、MCP にはあり
 - raw 座標で返るもの: `camera_list` の position、COLMAP の images.txt・points3D、`scene_export_ply`。world 座標で返るもの: `camera_get`、`camera_set_view`。
 - `setup_project.py` は、`camera_list` の位置と COLMAP の中心が一致するかを検査します。一致しない場合は、LFS が読み込み時にデータを変換しているので、その変換を調べるまで先に進みません。
 
+## 画面を開かずに動画を描く（MCP を使わない）
+`LichtFeld-Studio.exe` は、カメラの経路と .ply を渡すと、画面を開かずに動画を書き出します（v0.5.4 で確認。1,500 万スプラット、632×864、1,932 コマで 3 分半）。`scripts/lfs_path.py` が、モデル座標の経路から設定ファイルを作り、描き、コマに分けます。
+- 引数: `--render-camera-path` `--render-load` `--render-output` `--render-width` `--render-height` `--render-fps` `--render-crf`。使う GPU は環境変数 `CUDA_VISIBLE_DEVICES` で選びます。
+- 経路の JSON は `version: 4` で、コマごとに `time`（秒）、`position`、`rotation`（w, x, y, z。列は右・上・後ろ）、`focal_length_mm`（高さ 24 mm のセンサーとして 12 ÷ tan(縦の画角 ÷ 2)）、`easing: 0`。回転の符号は前のコマとそろえます（そろえないと、間のコマで裏返る）。
+- 座標は、.ply の座標に diag(1, −1, −1) を掛けたものです。画面で読み込んだときの `transform_get` の行列とは別に考えます。
+- ユーザーが LFS を開いているときは、別の GPU で描くか、メモリーの空きを確かめます。画面のある LFS は止めません。
+
 ## 注意点
 - `camera_list` は 7,000 枚規模で約 2 MB の JSON になります。ファイルに保存して使います（`lfs_cameras.json`）。
 - `scene_list_nodes` はカメラも 1 ノードずつ返すので巨大です。splat ノードは `type == "splat"` で探します。
