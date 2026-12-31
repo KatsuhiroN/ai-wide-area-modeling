@@ -1,8 +1,8 @@
 # NOTE: example from a real project. Contains project-specific constants (paths, ranges, sizes): change them before reuse.
-r"""Photo | LFS 3DGS (same training camera) | Blender model, one row per pose.
+r"""Photo | 3DGS (same training camera) | Blender model, one row per pose.
 
 usage: python cmp3_sheet.py <scratch_dir> <out.png> <tile> name1.png name2.png ...
-Needs: SFM_DIR\images\<name> (photo), <scratch_dir>\lfs_<name> (lfs_capture_dataset.ps1),
+Needs: SFM_DIR\images\<name> (photo), <scratch_dir>\gs_<name> (scripts/spirula.py photos <run folder> <scratch_dir> name1.png ...),
        $BLENDER_SHARED\cmp_<stem>.png (cmp_render.py).
 """
 import sys, os
@@ -12,7 +12,7 @@ SH = os.environ.get("BLENDER_SHARED", ""); SFM = os.environ.get("SFM_DIR", ".")
 rows = []
 for n in names:
     ims = []
-    for path, lab in ((SFM + r"\images" + "\\" + n, "photo " + n[-22:-4]), (SP + "\\lfs_" + n, "LFS 3DGS"), (SH + "\\cmp_" + n.replace(".png", "") + ".png", "Blender")):
+    for path, lab in ((SFM + r"\images" + "\\" + n, "photo " + n[-22:-4]), (SP + "\\gs_" + n, "3DGS"), (SH + "\\cmp_" + n.replace(".png", "") + ".png", "Blender")):
         try: im = Image.open(path).convert("RGB").resize((T, T))
         except Exception: im = Image.new("RGB", (T, T), (60, 0, 0))
         ImageDraw.Draw(im).text((6, 6), lab, fill=(255, 255, 0)); ims.append(im)

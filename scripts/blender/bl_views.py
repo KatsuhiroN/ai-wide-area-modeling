@@ -6,7 +6,7 @@ Run inside Blender (execute_blender_code):
     p = SH + r"\bl_views.py"; exec(compile(open(p, encoding="utf-8").read(), p, "exec"), globals())
 
 VIEWCFG keys
-  set        name of <shared>\views\<set>.json written by `views.py select` / `views.py viewport`
+  set        name of <shared>\views\<set>.json written by `views.py select` / `views.py saved` / `look`
   names      optional subset of image names
   mode       "render": write <shared>\views\<set>\bl_<stem>.png (RGBA, transparent background = no geometry) and
                        restore the scene's camera / resolution / engine afterwards
@@ -16,7 +16,7 @@ VIEWCFG keys
   color_type Workbench colour mode, default "MATERIAL" ("TEXTURE" for image-textured models, "OBJECT", "RANDOM")
   hide       collections to exclude during the render (default ["Diff", "RefViews"]: diff points, helper cameras)
 The camera uses the photo's intrinsics (fx, cx, cy -> lens, shift), so pixels line up with the photo and with the
-LichtFeld render of the same training camera.
+Spirula Studio render of the same training camera.
 """
 import bpy, json, os, math
 from mathutils import Matrix, Vector
@@ -35,7 +35,7 @@ def fit_camera(cd, c):
         if w >= h: cd.sensor_fit = 'HORIZONTAL'; cd.lens = c["fx"] * 36.0 / w
         else: cd.sensor_fit = 'VERTICAL'; cd.lens = c["fy"] * 36.0 / h
         cd.shift_x = -(c["cx"] - w / 2) / m; cd.shift_y = (c["cy"] - h / 2) / m
-    else:                                                    # LichtFeld viewport: vertical FOV only
+    else:                                                    # saved view: vertical FOV only  
         cd.sensor_fit = 'VERTICAL'; cd.lens = 18.0 / math.tan(math.radians(c["fov_v_deg"]) / 2); cd.shift_x = cd.shift_y = 0
     return W, max(1, round(h * W / w))
 

@@ -30,7 +30,7 @@ It does not paste photos on as textures. The agent reads dimensions from point-c
 | [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | required for 360° cameras | converts a Metashape spherical SfM result into the COLMAP-format cubemap dataset this skill reads (`cameras.txt` / `images.txt` / `points3D.txt`, six face images) plus `dense.ply` |
 | Python packages `scipy`, `opencv-python` | for some tools | dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
 | PyTorch and an NVIDIA GPU | optional | own dense cloud from 360° photos (`pano_mvs.py`) |
-| LichtFeld Studio and its MCP | optional | referring to a 3D Gaussian Splatting scene |
+| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3D Gaussian Splatting scene |
 | Unreal Engine and its MCP | optional | porting to a game engine |
 
 ## Preparing the input (360° camera)
@@ -63,7 +63,7 @@ Then ask Claude Code, for example:
 | Path | Contents |
 |---|---|
 | `SKILL.md` | the procedure itself (what the agent reads first) |
-| `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, films, people, notes on LichtFeld, Unreal and Three.js |
+| `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, films, people, notes on Spirula Studio, Unreal and Three.js |
 | `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, dense clouds and their sections, rendering and checking of films, a shader check page and a night-sky module (stars, Moon, planets) for Three.js) |
 | `recipes/` | recipes and example settings per scene type (elevated road and street, temple gate and grounds, dam and spillway, wooden school: ruin and restoration with a Three.js page, traditional Japanese house), with example code for building parts, plants, statues and films |
 
@@ -76,6 +76,7 @@ The recipe scripts take per-project locations from environment variables.
 | `BLENDER_SHARED` | a folder that both Blender and the agent can see |
 | `SFM_DIR` | the SfM folder in COLMAP format |
 | `PROJECT_DIR` | the project's working folder |
+| `SPIRULA_EXE` | the Spirula Studio program (`spirula.exe`; only when 3DGS is used) |
 | `AWAM_SCRIPTS` | where this skill's `scripts/` folder is (only needed when a script is run through `exec`) |
 
 ## Article and example
@@ -100,7 +101,7 @@ The Japanese editions are in [README.ja.md](README.ja.md#記事と作例).
 
 The skill describes how to use the following, but none of them is included. Get them separately and follow their terms.
 
-- [Blender](https://www.blender.org/), Metashape, [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html), [LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio), [COLMAP](https://colmap.github.io/), Unreal Engine
+- [Blender](https://www.blender.org/), Metashape, [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html), [Spirula Studio](https://github.com/harry7557558/spirula-studio), [COLMAP](https://colmap.github.io/), Unreal Engine
 - [Poly Haven](https://polyhaven.com/) textures, plant assets for Unreal Engine
 - [MPFB](https://static.makehumancommunity.org/mpfb.html), a Blender add-on whose base body and targets (CC0) the examples with people read
 - [GSI elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) (Geospatial Information Authority of Japan; attribution is required when you use them)

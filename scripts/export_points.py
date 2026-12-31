@@ -1,13 +1,13 @@
 r"""Point clouds in the model frame (metres, Z up) for analysis and for Blender (diff checks, reference display).
 
 usage: python export_points.py <project.json> sfm  [--box x0,y0,z0,x1,y1,z1] [--max N] [--name sfm]
-       python export_points.py <project.json> 3dgs [--ply model_sh0.ply | --export] [--min-opacity 0.5] [--max-scale 0.3]
+       python export_points.py <project.json> 3dgs [--ply other.ply] [--min-opacity 0.5] [--max-scale 0.3]
                                [--box ...] [--max N] [--name gs]
 Writes <project_dir>\points_<name>.npz (xyz float32 metres, rgb uint8) and, if the Blender shared folder is set,
 points_<name>.npy (N x 6 float32: xyz, rgb/255) there for bl_point_diff.py / bl_points.py.
 
 sfm  : COLMAP points3D - triangulated, no floaters, but sparse and empty on smooth / textureless surfaces.
-3dgs : Gaussian centres from LichtFeld (scene_export_ply with --export, or an existing PLY). Dense, but full of
+3dgs : Gaussian centres of the Spirula Studio run in project.json (packed and Y-up files are converted first). Dense, but full of
        floaters: filter by opacity and size (--min-opacity, --max-scale in metres), and still distrust anything
        not seen from the ground-level cameras (above, behind objects).
 """
@@ -18,24 +18,22 @@ import colmap_io
 
 ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("src", choices=["sfm", "3dgs"])
 ap.add_argument("--box"); ap.add_argument("--max", type=int, default=2000000); ap.add_argument("--name")
-ap.add_argument("--ply"); ap.add_argument("--export", action="store_true")
+ap.add_argument("--ply")
 ap.add_argument("--min-opacity", type=float, default=0.5); ap.add_argument("--max-scale", type=float, default=0.3)
 a = ap.parse_args(); P = Project(a.project); name = a.name or ("sfm" if a.src == "sfm" else "gs")
 
 if a.src == "sfm":
     d = P.points_raw(); X, C = P.to_model(d["xyz"]), d["rgb"]
 else:
-    ply = a.ply or os.path.join(P.dir, "model_sh0.ply")
-    if a.export or not os.path.exists(ply):
-        from lfs_mcp import Lfs
-        node = P.cfg["lfs"].get("splat_node") or "Model"
-        print(Lfs().text(Lfs().call("scene_export_ply", nodes=[node], path=ply, sh_degree=0, include_provenance=False))[:300])
+    from spirula import export_plain, is_plain
+    ply = a.ply or P.splat.get("ply") or sys.exit("no splats: give --ply, or run setup_project.py with --splat")
+    if not is_plain(ply): ply = export_plain(ply, os.path.join(P.dir, "model_sh0.ply"), P.splat.get("exe"))
     g = colmap_io.read_ply(ply)
-    X, C = P.to_model(g["xyz"]), g["rgb"]
+    X, C = P.to_model(P.ply_to_raw(g["xyz"])), g["rgb"]
     keep = np.ones(len(X), bool)
     if "opacity" in g: keep &= 1 / (1 + np.exp(-g["opacity"])) >= a.min_opacity
     if "scale_0" in g:
-        smax = np.exp(np.max(np.c_[g["scale_0"], g["scale_1"], g["scale_2"]], axis=1)) * P.S
+        smax = np.exp(np.max(np.c_[g["scale_0"], g["scale_1"], g["scale_2"]], axis=1)) * P.S / P.sp
         keep &= smax <= a.max_scale
     print("3DGS: %d gaussians, %d after opacity >= %.2f and size <= %.2f m" % (len(X), keep.sum(), a.min_opacity, a.max_scale))
     X, C = X[keep], C[keep]

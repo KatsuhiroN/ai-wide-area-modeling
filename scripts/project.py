@@ -1,9 +1,9 @@
 r"""Project file (project.json) and coordinate frames shared by every tool in this skill.
 
 Frames
-  world : LichtFeld viewport coordinates (camera_get eye/forward/up, camera_set_view)
-  raw   : dataset / COLMAP coordinates (images.txt, points3D, camera_list position, scene_export_ply)
-          raw = M @ world_h          (M = world matrix of the splat node, transform_get)
+  raw   : dataset / COLMAP coordinates (images.txt, points3D, views saved in Spirula Studio)
+  ply   : the trained splats of Spirula Studio, which may shift and rescale the scene for training
+          ply = s * R_p @ raw + t    (scene_transform.json of the run, copied to project.json "splat"; often the identity)
   model : the frame everything is built in: metres, Z up, origin on the ground under the reference camera,
           +Y = horizontal viewing direction of the reference view, +X = right.  Blender uses this frame 1:1.
           model = S * R @ (raw - origin)
@@ -23,23 +23,23 @@ class Project:
         f = self.cfg["frame"]
         self.R = np.array(f["R"], float); self.o = np.array(f["origin_raw"], float)
         self.S = float(self.cfg["scale"]["m_per_unit"])
-        self.M = np.array(self.cfg.get("lfs", {}).get("M", np.eye(4).tolist()), float)
-        self._colmap = None; self._uid = None
+        t = self.splat.get("ply_from_raw", {})
+        self.sp = float(t.get("scale", 1)); self.Rp = np.array(t.get("R", np.eye(3)), float); self.tp = np.array(t.get("t", [0, 0, 0]), float)
+        self._colmap = None
 
     # ---- frames -------------------------------------------------------------------------------------------
     def to_model(self, X):  return self.S * (np.asarray(X, float) - self.o) @ self.R.T
     def to_raw(self, Xm):   return np.asarray(Xm, float) / self.S @ self.R + self.o
     def dir_to_model(self, d): return np.asarray(d, float) @ self.R.T
-    def world_to_raw(self, Xw):
-        Xw = np.asarray(Xw, float); return Xw @ self.M[:3, :3].T + self.M[:3, 3]
-    def raw_to_world(self, X):
-        A = self.M[:3, :3]; return (np.asarray(X, float) - self.M[:3, 3]) @ np.linalg.inv(A).T
-    def world_dir_to_raw(self, d): return np.asarray(d, float) @ self.M[:3, :3].T
-    def raw_dir_to_world(self, d): return np.asarray(d, float) @ np.linalg.inv(self.M[:3, :3]).T
+    def raw_to_ply(self, X): return self.sp * np.asarray(X, float) @ self.Rp.T + self.tp
+    def ply_to_raw(self, X): return (np.asarray(X, float) - self.tp) @ self.Rp / self.sp
     def save(self):
         json.dump(self.cfg, open(self.path, "w", encoding="utf-8"), indent=1, ensure_ascii=False)
     def set_scale(self, S, source):
         self.cfg["scale"] = dict(m_per_unit=float(S), source=source); self.S = float(S); self.save()
+
+    @property
+    def splat(self): return self.cfg.get("splat") or {}
 
     # ---- data ---------------------------------------------------------------------------------------------
     @property
@@ -56,12 +56,6 @@ class Project:
         import colmap_io
         return colmap_io.read_points(self.cfg["sparse_dir"])
     def photo_path(self, name): return os.path.join(self.cfg["images_dir"], name)
-    def uid(self, name):
-        """LichtFeld camera UID for an image name (for render_capture camera_index)."""
-        if self._uid is None:
-            p = os.path.join(self.dir, "lfs_cameras.json")
-            self._uid = {c["name"]: c["uid"] for c in json.load(open(p, encoding="utf-8"))} if os.path.exists(p) else {}
-        return self._uid.get(name)
     def names(self): return sorted(self.imgs)
 
     def camera(self, name):
@@ -72,7 +66,7 @@ class Project:
         r, d, f = colmap_io.cam_axes(im)
         rot = np.stack([self.dir_to_model(r), -self.dir_to_model(d), -self.dir_to_model(f)], axis=1)
         fx, fy, cx, cy = colmap_io.intrinsics(cam)
-        return dict(name=name, uid=self.uid(name), loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
+        return dict(name=name, loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
                     fx=fx, fy=fy, cx=cx, cy=cy, w=cam["width"], h=cam["height"], photo=self.photo_path(name))
 
     def all_centers(self):
@@ -93,11 +87,13 @@ class Project:
         im = self.imgs[name]; C, d = colmap_io.pixel_ray(self.cams[im["camera_id"]], im, u, v)
         return self.to_model(C), self.dir_to_model(d)
 
-    def viewport_camera(self, cam_get):
-        """LichtFeld camera_get result -> Blender-ready camera in the model frame (vertical FOV)."""
-        c = cam_get.get("camera", cam_get)
-        eye = self.to_model(self.world_to_raw(c["eye"]))
-        fwd = self.dir_to_model(self.world_dir_to_raw(c["forward"])); up = self.dir_to_model(self.world_dir_to_raw(c["up"]))
-        fwd /= np.linalg.norm(fwd); up -= fwd * (up @ fwd); up /= np.linalg.norm(up); right = np.cross(fwd, up)
-        return dict(name="LFS_view", loc=eye.tolist(), rot=np.stack([right, up, -fwd], axis=1).tolist(),
-                    fov_v_deg=c.get("fov_degrees"), w=c.get("width"), h=c.get("height"))
+    def saved_view_camera(self, v, w=1280):
+        """A view saved in Spirula Studio (spirula.Splat.saved_views) -> Blender-ready camera in the model frame."""
+        h = max(1, round(w / v["aspect"])); t = np.tan(np.radians(v["fov_h"]) / 2) * h / w
+        return dict(name="view", loc=self.to_model(v["eye"]).tolist(), rot=(self.R @ v["rot"]).tolist(), fov_v_deg=float(np.degrees(2 * np.arctan(t))), w=w, h=h)
+
+    def look_camera(self, eye, target, fov_v=60.0, w=1280, h=720):
+        """Level camera at model point `eye` looking at `target`."""
+        eye = np.asarray(eye, float); f = np.asarray(target, float) - eye; f /= np.linalg.norm(f)
+        r = np.cross(f, [0, 0, 1]); r = r / np.linalg.norm(r) if np.linalg.norm(r) > 1e-6 else np.array([1.0, 0, 0])
+        return dict(name="look", loc=eye.tolist(), rot=np.stack([r, np.cross(r, f), -f], axis=1).tolist(), fov_v_deg=float(fov_v), w=w, h=h)

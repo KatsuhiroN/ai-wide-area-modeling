@@ -3,8 +3,8 @@ r"""Side-by-side check of the model against the photos: photo | 3DGS (same train
 usage: python compare_sheet.py <project.json> <set> [--tile 360] [--out sheet.png] [--r 4]
 
 Inputs (all pixel-aligned, same pose and intrinsics):
-  photo     the training photo (or the LichtFeld viewport capture for `views.py viewport` sets)
-  3DGS      <project_dir>\views\<set>\lfs_<stem>.png      (views.py lfs <set>)
+  photo     the training photo (or the 3DGS picture itself for `views.py saved` / `look` sets)
+  3DGS      <project_dir>\views\<set>\gs_<stem>.png       (views.py splat <set>)
   Blender   <shared>\views\<set>\bl_<stem>.png            (bl_views.py, transparent where there is no geometry)
   overlay   the photo, darkened, with the model's outline (silhouette + crease edges) in red and its surfaces tinted
 "edge match" = share of model outline pixels that lie within --r pixels of a strong photo edge. It is a rough,
@@ -37,12 +37,12 @@ def dilate(b, r):
 rows, report = [], []
 for c in cams:
     stem = os.path.splitext(c["name"])[0]
-    lfs_p = os.path.join(P.dir, "views", a.set, "lfs_" + stem + ".png"); bl_p = os.path.join(sh, "views", a.set, "bl_" + stem + ".png")
+    gs_p = os.path.join(P.dir, "views", a.set, "gs_" + stem + ".png"); bl_p = os.path.join(sh, "views", a.set, "bl_" + stem + ".png")
     W = T; H = max(1, round(T * c["h"] / c["w"]))
     def load(p, mode="RGB"):
         try: return Image.open(p).convert(mode).resize((W, H))
         except Exception: return None
-    photo = load(c.get("photo", "")); gs = load(lfs_p); bl = load(bl_p, "RGBA")
+    photo = load(c.get("photo", "")); gs = load(gs_p); bl = load(bl_p, "RGBA")
     blank = Image.new("RGB", (W, H), (70, 20, 20))
     tiles = [photo or blank, gs or blank]
     score = None
@@ -64,7 +64,7 @@ for c in cams:
         cover = float(alpha.mean())
     else:
         tiles += [blank, blank]; cover = None
-    labs = ["photo " + stem[-26:], "3DGS (LichtFeld)", "Blender model", "overlay" + ("  edge match %.0f%%" % (100 * score) if score is not None else "")]
+    labs = ["photo " + stem[-26:], "3DGS (Spirula)", "Blender model", "overlay" + ("  edge match %.0f%%" % (100 * score) if score is not None else "")]
     for t, l in zip(tiles, labs): ImageDraw.Draw(t).text((5, 5), l, fill=(255, 255, 0))
     rows.append(tiles); report.append(dict(name=c["name"], edge_match=score, model_coverage=cover))
     print("%-50s edge match %s  model covers %s of the frame" % (c["name"], "%.2f" % score if score is not None else "-", "%.0f%%" % (100 * cover) if cover is not None else "-"))

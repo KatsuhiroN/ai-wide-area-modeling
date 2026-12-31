@@ -1,0 +1,42 @@
+# Spirula Studio: 何が取れて何が取れないか
+
+[Spirula Studio](https://github.com/harry7557558/spirula-studio) **v2026.12.15 以降**が必要です（`spirula render` と `spirula export` がこの版で入りました）。このスキルは MCP を使わず、**学習の結果フォルダのファイル**と**コマンド**で参照します。Spirula の画面を開いておく必要はなく、開いていても触りません。
+
+- 実行ファイルの場所は、環境変数 `SPIRULA_EXE` か `setup_project.py --exe` で渡します。最初に `python spirula.py check <学習の結果フォルダ>` で、見つかった物を確認します。
+- Spirula のソースには MCP サーバー（`tools/gui_mcp.py`）が付いていますが、**画面のボタンを押す・スクリーンショットを撮るための物**です。カメラの一覧や、カメラを指定したレンダリングはありません。モデリングには使いません。
+
+## データの取り方
+| 欲しいもの | 取り方 |
+|---|---|
+| 学習カメラの姿勢・写真・初期点群 | データセットの COLMAP（`config.json` の `data` が場所）を直接読む（`colmap_io.py`） |
+| 3DGS 本体 | 結果フォルダの `.ply`（`<名前>.ply` か `<名前>_step-NNN.ply`）。`export_points.py P.json 3dgs` が読む。`.spz` / `.sog` / 圧縮 `.ply` / Y-up の `.ply` は `spirula export` で普通の `.ply` に直してから読む（自動） |
+| 写真と同じ視点の 3DGS 画像 | `views.py P.json splat <set>`（中身は `spirula render`）。差分確認の要 |
+| 任意の視点の 3DGS 画像 | `views.py P.json look ex,ey,ez tx,ty,tz [<set>]` |
+| ユーザーが見ている視点 | ユーザーに 3D ビューで **Ctrl+1**（〜5）を押してもらい、`views.py P.json saved`。今の画面を直接読む方法は無い |
+| ユーザーに場所を見せる | `views.py P.json show <set>` が書くカメラプロジェクトを、Spirula の画面にドロップしてもらう |
+| 3DGS の動画 | `splat_path.py`（下） |
+
+## 座標系
+- **`.ply` の座標は、COLMAP の座標（raw）と同じとは限りません。** 原点から遠いシーンは学習の前に中心へずらされ（`scene_center`）、`relative_scale` を付けた学習では大きさも変わります。結果フォルダの `scene_transform.json` に `ply = scale · R @ raw + t` があり、`setup_project.py` が `project.json` の `splat.ply_from_raw` に写します。`.ply` だけを別の場所へ移すと、この情報が失われます。**`.ply` ではなく結果フォルダを渡します。**
+- `--export-y-up true` で保存した `.ply` は軸が回っています（ヘッダーに `supersplat_y_up`）。Spirula は自分で戻して読みますが、ほかのソフトは戻しません。
+- 保存した視点（データセットのフォルダの `.spirula-views.json`）は raw 座標です。データセットが見つからないときだけ `.ply` の座標になります。
+- `setup_project.py` は、3DGS の点と COLMAP の点の位置と大きさが合うかを検査します。警告が出たら、別のデータセットの結果か、編集画面で動かしたモデルです。原因が分かるまで先に進みません。
+
+## `spirula render` の要点
+`spirula render <cam.json> --model <.ply> -o <出力> --kind frames|video|photo --overwrite`
+- `cam.json` は `"format": "spirula-render"`。キーごとに `time`、`position`、`rotation`（w, x, y, z。カメラ → 世界、列は右・上・後ろ）、`lens.focal`（**fx ÷ 画像の幅**）。座標は `.ply` の座標です。
+- 1 コマ 1 キーで描くときは `motion` を `curve: "linear"`、`ease: false` にします。既定のままだと、キーの間がなめらかに補間され、出だしと終わりが遅くなります。
+- 光軸は必ず画像の中央で、画素は正方形です。`spirula.py` は、中心のずれた写真を大きめに描いて切り出します。
+- 何枚でも 1 回の起動で描けるので、視点はまとめて渡します（読み込みが 1 回で済む）。
+- 画面の無い Linux では `xvfb-run` を付けます。使う GPU は環境変数 `SPIRULA_GPU`（番号）で選びます。Vulkan の番号は `nvidia-smi` と違うことがあります。
+
+## 動画
+```
+python splat_path.py P.json make paths.json cam.json --size 1280x720 --fps 24
+python splat_path.py P.json render cam.json <フォルダ>        # 0001.jpg … の連番。.mp4 を渡すと動画
+```
+
+## 注意点
+- **Spirula は魚眼・360° の写真をそのまま学習できますが、このスキルの道具は歪みの無い写真を前提にします。** 歪みのある COLMAP を渡すと `setup_project.py` が警告します。360° は cubemap、歪みのあるレンズは COLMAP の `image_undistorter` で直した写真を使います。
+- Spirula の画面で学習中・表示中のときは、同じ GPU のメモリーを取り合います。
+- 地上撮影の 3DGS は、上空や撮影経路から離れた視点では崩れて見えます。撮影位置に近い地上視点を使います。

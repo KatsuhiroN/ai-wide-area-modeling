@@ -49,11 +49,11 @@ python scripts/frames_check.py <dir> --pattern shot01_%04d --pops --sheet shot01
 - **描いている間に見つけた直しは、効くカットを一覧にしてから描き直す。** 直す前の絵は別の場所へ移し、新しい絵と混ざらないようにします。保存してある .blend、静止画、比較の一覧も同じ直しで作り直します。
 
 ## 写真（3DGS）とモデルを、同じ動きで並べる
-写真は撮った場所にしかありませんが、3DGS なら、間の位置からも同じカメラで描けます。`lfs_path.py` は、`bl_seq.py` と同じ経路ファイルから、3DGS の動画を画面なしの LichtFeld Studio で描きます。
+写真は撮った場所にしかありませんが、3DGS なら、間の位置からも同じカメラで描けます。`splat_path.py` は、`bl_seq.py` と同じ経路ファイルから、3DGS の動画を画面なしの Spirula Studio で描きます。
 ```
-python lfs_path.py P.json make paths.json lfs.json --shot a --size 1280x720 --fps 24 [--reg reg.json]
-python lfs_path.py P.json render lfs.json photo.mp4 --ply splats.ply --exe <LichtFeld-Studio.exe>
-python splat_veil.py find splats.ply lfs.json veil.npz --scale <m/unit>      # 画面全体を覆う半透明のスプラットを探す
+python splat_path.py P.json make paths.json cam.json --shot a --size 1280x720 --fps 24 [--reg reg.json]
+python splat_path.py P.json render cam.json <フォルダ | photo.mp4> [--ply splats.ply]
+python splat_veil.py find splats.ply cam.json veil.npz --scale <m/unit>      # 画面全体を覆う半透明のスプラットを探す
 python splat_veil.py write splats.ply veil.npz splats_clean.ply              # 直した写しを書く（元の .ply は読むだけ）
 ```
 - **3DGS の経路は、撮影者の通った線と高さから 1〜2 m 以内に置きます。** 外れるほど崩れます。端のコマを静止画で見てから、全体を描きます。

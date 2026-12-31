@@ -1,11 +1,11 @@
 ---
 name: ai-wide-area-modeling
-description: 撮影データ（写真とカメラ姿勢、SfM / dense 点群、任意で LichtFeld Studio (LFS) の 3D Gaussian Splatting）を測りながら、広い範囲の実在シーン（街路・インフラ・寺社・ダムなど）を Blender MCP で軽量な形状モデルに起こす汎用の手順と道具。COLMAP 形式のカメラ姿勢・撮影写真・点群を参照する。LFS の MCP からのデータの取り方、座標系とスケールの決め方、写真・3DGS・Blender を同じ視点で並べた差分確認、撮影写真（cubemap の面など）と同じ姿勢・画角で最終レンダーを描いて差分を原因まで掘り生成スクリプトを直す仕上げの往復（ブラッシュアップ）、点群とモデルの 3D 距離の確認、細い物の三角測量、できたモデルの Unreal Engine への移行（UE MCP、材質・植物・歩行）と、Three.js でブラウザに公開する手順（glb 書き出し、式で描く材質、遠景の森の板、自動画質、時刻と星・月、別案の切り替え、スマホ対応、読み込みの速さ）、復元した場所に入れる人物と衣装、日英字幕と音楽の付いた比較・メイキング動画の作り方を含む。屋外の街並み・インフラ・建物・室内・物体など、シーンの種類を問わない。ユーザーが「3DGS をモデリング」「LFS の視点から Blender で作って」「ガウシアンスプラットからメッシュ／CAD 風モデルに」「COLMAP / SfM の結果を Blender に」「点群からモデルを起こして」「モデルと 3DGS（写真）のずれを確認して」「写真と同じ視点でレンダリングして比較して」「比較してずれを直して」「Blender のモデルを UE に持っていって」「Three.js / ブラウザで見られるようにして」「当時の様子や人も再現して」「メイキング動画・比較動画を作って」などと言ったら、3DGS・COLMAP・Blender・LichtFeld のいずれかが話に出ている限り、明示されなくてもこのスキルを使うこと。
+description: 撮影データ（写真とカメラ姿勢、SfM / dense 点群、任意で Spirula Studio の 3D Gaussian Splatting）を測りながら、広い範囲の実在シーン（街路・インフラ・寺社・ダムなど）を Blender MCP で軽量な形状モデルに起こす汎用の手順と道具。COLMAP 形式のカメラ姿勢・撮影写真・点群を参照する。Spirula Studio の学習結果からのデータの取り方、座標系とスケールの決め方、写真・3DGS・Blender を同じ視点で並べた差分確認、撮影写真（cubemap の面など）と同じ姿勢・画角で最終レンダーを描いて差分を原因まで掘り生成スクリプトを直す仕上げの往復（ブラッシュアップ）、点群とモデルの 3D 距離の確認、細い物の三角測量、できたモデルの Unreal Engine への移行（UE MCP、材質・植物・歩行）と、Three.js でブラウザに公開する手順（glb 書き出し、式で描く材質、遠景の森の板、自動画質、時刻と星・月、別案の切り替え、スマホ対応、読み込みの速さ）、復元した場所に入れる人物と衣装、日英字幕と音楽の付いた比較・メイキング動画の作り方を含む。屋外の街並み・インフラ・建物・室内・物体など、シーンの種類を問わない。ユーザーが「3DGS をモデリング」「Spirula の視点から Blender で作って」「ガウシアンスプラットからメッシュ／CAD 風モデルに」「COLMAP / SfM の結果を Blender に」「点群からモデルを起こして」「モデルと 3DGS（写真）のずれを確認して」「写真と同じ視点でレンダリングして比較して」「比較してずれを直して」「Blender のモデルを UE に持っていって」「Three.js / ブラウザで見られるようにして」「当時の様子や人も再現して」「メイキング動画・比較動画を作って」などと言ったら、3DGS・COLMAP・Blender・LichtFeld のいずれかが話に出ている限り、明示されなくてもこのスキルを使うこと。
 ---
 
 # AI Wide Area Modeling（撮影データ → Blender モデリング）
 
-写真・点群・3DGS といった撮影データから、広い範囲の実在シーンを AI エージェントが Blender でモデリングするためのスキルです。LichtFeld Studio（3DGS）は任意で、COLMAP 形式のカメラ姿勢と点群だけでも使えます（`setup_project.py --no-lfs`）。
+写真・点群・3DGS といった撮影データから、広い範囲の実在シーンを AI エージェントが Blender でモデリングするためのスキルです。Spirula Studio（3DGS）は任意で、COLMAP 形式のカメラ姿勢と点群だけでも使えます（`setup_project.py --sfm <dir>`）。
 
 **3DGS で全体像をつかみ、SfM 点群で寸法を取り、撮影写真で確定する。** 3DGS はフローターが多く、撮影位置から離れると崩れ、縮尺も不定です。写真とその姿勢は、どの視点で見ても正しい唯一のデータなので、判断に迷ったら写真を見ます。各データの得手不得手と、実例で踏んだ失敗は [references/knowledge.md](references/knowledge.md) にあります。作業を始める前に一度読んでください。
 
@@ -14,17 +14,17 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 
 | スクリプト | 役割 |
 |---|---|
-| `lfs_mcp.py` / `lfs_mcp.ps1` | LFS の MCP を直接呼ぶ（`python lfs_mcp.py tools`、`call <tool> k=v`、`image out.png render_capture camera_index=12`） |
+| `spirula.py` | Spirula Studio の学習結果を読み、指定したカメラで 3DGS を描く（`check` で確認、`views` で保存した視点、`photos` で写真と同じ視点、`export` で普通の .ply に変換） |
 | `colmap_io.py` | COLMAP（txt / bin / ply）の読み込み、投影、画素からの光線 |
-| `setup_project.py` | `project.json` を作る: LFS と COLMAP の対応、上方向、モデル座標系、スケール |
-| `project.py` | 座標変換（world ↔ raw ↔ model）、写真のカメラを Blender 用に |
+| `setup_project.py` | `project.json` を作る: 3DGS と COLMAP の対応、上方向、モデル座標系、スケール |
+| `project.py` | 座標変換（ply ↔ raw ↔ model）、写真のカメラを Blender 用に |
 | `up_drift.py` | 撮影経路に沿って、写真の縦の線から本当の鉛直を測り、SfM の傾きと反りを表にする（`measure`）。直した写し（COLMAP と `project.json`）と、直した点群を書く（`write`、`cloud`） |
 | `export_points.py` | SfM 点群・フィルタした 3DGS をモデル座標（m）で書き出す |
 | `plot_points.py` | 点群の上面・正面・側面の画像（1 m グリッド付き）。断面にすると寸法が読める |
-| `views.py` | 写真の選択（ある点が写っている写真）、LFS での同視点レンダリング、LFS ビューポートの取得・移動・復元 |
+| `views.py` | 写真の選択（ある点が写っている写真）、同じ視点の 3DGS（`splat`）、任意の視点の 3DGS（`look`）、ユーザーが Spirula で保存した視点（`saved`）、ユーザーに見せる視点（`show`） |
 | `pick_views.py` | ある点を画面中央に写した写真を、距離帯と方位を散らして選ぶ（＋一覧画像）。建物の外観を 4 方向から見るとき。`views.py select --near` は近い順なので、建物の真下の写真ばかりになる |
 | `pick3d.py` | 写真上の画素から 3D 位置（三角測量か平面との交点）、2 点間の距離 |
-| `vray.py` | `views.py viewport` で作ったビューセット（LFS のキャプチャ）の画素から 3D 位置。学習写真が無い視点・撮影経路の外の物（奥の建物）を測る |
+| `vray.py` | `views.py look` / `saved` で作ったビューセット（3DGS の絵）の画素から 3D 位置。学習写真が無い視点・撮影経路の外の物（奥の建物）を測る |
 | `gridcrop.py` | 画像の一部を、元の画素座標の目盛り付きで切り出す（画素を読むため） |
 | `photo_ortho.py` | 写真の真上画像（地面の格子の各セルを、それが写っている一番近い写真の色で塗る）。石畳・砂利・芝・縁石の境を読む。点の色は撮影時の影に覆われて読めないことがある |
 | `pano_cam.py` | 360° の写真（cubemap の面）から、**どの向きでも**普通の写真として切り出す仮想カメラ。`フレーム:方位:仰角:画角` の 1 行で視点を書き、一覧（`look`）、点を狙った写真（`aim`）、三角測量（`tri`）、枝や電線の 3D 折れ線（`poly`）、仕上げの差分比較のセット作り（`set`）に使う |
@@ -61,7 +61,7 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 | `blender/bl_sheet.py` | 何コマも 1 枚の大きな絵に並べて一度に描く。草木が多く、読み込みに時間がかかるシーンのカメラだけが動く場面用。設定は `bl_seq.py` と同じで、奥行きも出せる |
 | `blender/bl_solid.py` | 材質を外した 1 色のモデルの連番（比較動画の無地の列、形だけの確認）。`bl_sheet.py` の奥行きで、映らない草や葉を外して速くする |
 | `steady.py` | 連番のちらつきを、奥行きで位置を合わせた前後のコマの平均で減らす。Blender 付属の Python で動かす |
-| `lfs_path.py` | モデル座標のカメラ経路（`bl_seq.py` と同じ形式）から、3DGS の動画を画面なしの LichtFeld Studio で描く。写真（3DGS）とモデルを同じ動きで並べるとき |
+| `splat_path.py` | モデル座標のカメラ経路（`bl_seq.py` と同じ形式）から、3DGS の動画を画面なしの Spirula Studio で描く。写真（3DGS）とモデルを同じ動きで並べるとき |
 | `splat_veil.py` | 3DGS の動画で、画面全体を一瞬かすませる半透明のスプラットを探し、直した写しの .ply を書く |
 | `names_check.py` | 生成スクリプトの静的な検査: 定義の無い名前、呼ばれない関数、組み込み忘れたモジュール。長い生成の前にかける |
 | `threejs/shader_check.html` | Three.js: 材質を 1 つずつ描き、ブラウザのシェーダーコンパイラ（Windows の D3D）が落ちる材質を探す。使い方は [references/threejs.md](references/threejs.md) |
@@ -76,28 +76,28 @@ Blender のスクリプトは共有フォルダに置き、`exec(compile(open(p,
 ## 手順
 
 ### 0. 接続と作業場所
-1. LFS の MCP に届くか確認します（`python lfs_mcp.py tools`）。届かなければ、LFS が起動しているか、MCP が有効かをユーザーに確認します。
+1. 3DGS を使うなら、`python spirula.py check <学習の結果フォルダ>` で確認します（`<データセット>/outputs/<名前>`）。実行ファイルが見つからなければ、`spirula.exe` の場所をユーザーに聞いて `SPIRULA_EXE` に入れます。Spirula の画面は開いていなくても構いません。
 2. Blender の MCP で `render_viewport_to_path` を一度呼びます。返るパスの `...\blender_mcp\` が、Blender と双方から見える共有フォルダです。`scripts/blender/*.py` をそこへコピーします。
 3. 作業フォルダ（プロジェクトフォルダ）を決めます。中間データは数百 MB〜数 GB になることがあります。
-4. **作業前に LFS の視点を控えます**（`setup_project.py` が `viewport_at_setup` に保存）。ユーザーの視点なので、`views.py look/goto` で動かした後は `views.py P.json restore` で戻します。
+4. **ユーザーに、いちばん見てほしい場所を Spirula の 3D ビューで開いて Ctrl+1 を押してもらいます**（視点の保存）。これが座標系の基準の視点になります。このスキルの道具は、ユーザーの画面を動かしません。
 
 ### 1. プロジェクトの設定
 ```
-python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/unit | --cam-height-m 1.6] [--up auto] [--ref viewport]
+python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/unit | --cam-height-m 1.6] [--up auto] [--splat <学習の結果フォルダ>] [--sfm <COLMAP>]
 ```
-- LFS の `camera_list` から、学習カメラ（uid、姿勢、写真のパス）と SfM フォルダを見つけます。splat ノードのワールド行列 `M` も取ります（`raw = M @ world`）。
-- **LFS のカメラ位置と COLMAP のカメラ中心が一致するかを検査します。** 一致しなければ、LFS が読み込み時にデータを変換しているので、先へ進まずに調べます。
+- 結果フォルダの `config.json` から SfM フォルダと写真を、`scene_transform.json` から 3DGS と COLMAP の座標のずれ（`ply = s·R @ raw + t`）を読みます。3DGS が無ければ `--sfm` だけを渡します。
+- **3DGS と COLMAP の点が同じ場所・同じ大きさかを検査します。** 警告が出たら、別のデータセットの結果か、編集で動かしたモデルなので、先へ進まずに調べます。
 - 上方向は、カメラの上方向の平均を事前値とし、カメラより下の点の平面（床・地面・台）で補正します。結果を確認します: 地面の傾き、カメラ高（単位）、モデル座標でのカメラの範囲。
 - **数十 m 以上を歩いた撮影なら、ここで `python up_drift.py P.json measure` をかけます。** 長い SfM は弓なりに反るので、上方向 1 つでは端のほうが傾きます。全体の傾きが 0.2°、反りが 0.3° を超えたら、`write` で直した写しを作り、以降はその `project.json` を使います。
-- モデル座標系は、メートル・Z 上・原点がユーザーの視点に最も近い学習カメラの真下の地面・+Y がその視点の水平方向です。**以降はすべてこの座標で考え、Blender にもこの座標のまま作ります。**
+- モデル座標系は、メートル・Z 上・原点がユーザーの視点（最後に保存した物。無ければ最初の写真）に最も近い学習カメラの真下の地面・+Y がその視点の水平方向です。**以降はすべてこの座標で考え、Blender にもこの座標のまま作ります。**
 - スケールは、指定が無ければ「カメラ高 1.6 m」という仮定です。手順 3 で既知の寸法を測って確かめ、必要なら `--rescale` で直します。
-- 詳細（LFS で取れるもの・取れないもの、座標系の注意）は [references/lfs_mcp.md](references/lfs_mcp.md) にあります。
+- 詳細（Spirula Studio で取れるもの・取れないもの、座標系の注意）は [references/spirula.md](references/spirula.md) にあります。
 
 ### 2. シーンを把握して、作る物を決める
-- ユーザーの LFS 視点を `views.py viewport` で取り、そのキャプチャを見ます。ユーザーが見ている物が最優先です。
+- ユーザーが保存した視点を `views.py saved` で取り、その絵を見ます。ユーザーが見ている物が最優先です。
 - `export_points.py P.json sfm` → `plot_points.py ... --view top --cams` で、全体の平面図と撮影経路を見ます。壁・柱・縁が密度の線として見えます。
 - 気になる場所は `views.py find x,y,z --out sheet.png` で、その場所が写っている写真を切り出して見ます。
-- **配置を見渡すときは、LFS を上空から見ない**（地上撮影の 3DGS は上から見るとぼやけて使えない）。地上の高さ（1.5〜3 m）のまま、撮影経路に沿って前後に、また左右に数 m ずらした視点を `views.py look` で作り、`views.py viewport <set>` でキャプチャをビューセットに貯めます。学習カメラの間の視点でもきれいに描けるので、奥の建物（撮影経路の終点の先）や配置の全体がよく分かります。そのセットは、そのまま 4 列比較（`bl_views.py` → `compare_sheet.py`）と `vray.py` の三角測量に使えます。木の幹や葉の近くの視点はフローターで崩れるので、間が空いている所を選びます。
+- **配置を見渡すときは、3DGS を上空から見ない**（地上撮影の 3DGS は上から見るとぼやけて使えない）。地上の高さ（1.5〜3 m）のまま、撮影経路に沿って前後に、また左右に数 m ずらした視点を `views.py look <視点> <注視点> <set>` で描き、ビューセットに貯めます。学習カメラの間の視点でもきれいに描けるので、奥の建物（撮影経路の終点の先）や配置の全体がよく分かります。そのセットは、そのまま 4 列比較（`bl_views.py` → `compare_sheet.py`）と `vray.py` の三角測量に使えます。木の幹や葉の近くの視点はフローターで崩れるので、間が空いている所を選びます。
 - 舗装・砂利・芝の区画の配置は、点の色ではなく `photo_ortho.py` の写真の真上画像で読みます（点の色は影に覆われることがある）。
 - 作る物の一覧（部位・優先度・詳細度）を決めて、ユーザーと合わせます。フローターの多い所、撮影範囲の外、作らなくてよい物（車・人・植栽など）も確認します。
 - **レシピは、対象の種類が同じときだけ読みます。** レシピは実例の記録で、対象を限定する物ではありません。レシピが無い種類（室内、物体、工場、洋風の建物など）は、この手順と `references/` だけで作ります。
@@ -141,7 +141,7 @@ python cloud_slice.py <work>/dense plan.png top x0,x1,y0,y1,z0,z1 0.01
 詳しくは [references/verification.md](references/verification.md) を読みます。
 ```
 python views.py P.json select <set> --near x,y,z --n 6         # その場所が写っている写真（向きを散らす）
-python views.py P.json lfs <set>                                # 同じ学習カメラで 3DGS をレンダリング
+python views.py P.json splat <set>                              # 同じ学習カメラで 3DGS をレンダリング
 (Blender) VIEWCFG = {"set": "<set>", "mode": "render", "width": 640}; exec bl_views.py
 python compare_sheet.py P.json <set>                            # 写真｜3DGS｜Blender｜重ね
 (Blender) PDIFF = {"points": "points_sfm.npy", "collections": [...], "tol": 0.15}; exec bl_point_diff.py
@@ -149,7 +149,7 @@ python compare_sheet.py P.json <set>                            # 写真｜3DGS�
 - 4 列比較で、欠け・余分・ずれ・向きを見ます。写真と 3DGS は画素単位で一致するので、3DGS が崩れている所は写真を信じます。
 - 3D 距離で、系統的なずれ（物ごとの符号付き距離）、作り忘れ（`unmodelled_clusters`）、根拠の無い形（`supported` が低い）を洗い出します。
 - **密な点群があるなら、部屋や面が一通りできた時点で 1 度、`cloud_model.py` で断面と距離を比べます**（verification.md の「G」）。写真と並べて合っているように見えても、天井や窓が丸ごと数 cm〜20 cm ずれていることがあります。
-- ユーザーが LFS で視点を見せたら、`views.py viewport` でその視点を再現して並べます。
+- ユーザーが「ここ」と言ったら、Spirula で Ctrl+1 を押してもらい、`views.py saved` でその視点を再現して並べます。
 - 比較画像は、必ず自分で開いて見ます。直したら、同じ視点で再確認します。
 
 #### 5b. 仕上げの差分比較（ブラッシュアップの往復）

@@ -30,7 +30,7 @@
 | [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | 360°カメラで撮る場合は必須 | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
 | Python の `scipy`・`opencv-python` | 一部の道具で必要 | 密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
 | PyTorch と NVIDIA の GPU | 任意 | 360° の写真から密な点群を作るとき（`pano_mvs.py`） |
-| LichtFeld Studio と、その MCP | 任意 | 3D Gaussian Splatting を参照するとき |
+| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 以降 | 任意 | 3D Gaussian Splatting を参照するとき |
 | Unreal Engine と、その MCP | 任意 | ゲームエンジンへ移すとき |
 
 ## 入力データの作り方（360°カメラの場合）
@@ -63,7 +63,7 @@ Claude Code で、たとえば次のように頼むと使われます。
 | 場所 | 内容 |
 |---|---|
 | `SKILL.md` | 手順の本体（エージェントが最初に読む） |
-| `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、動画と人物の作り方、LichtFeld / Unreal / Three.js の注意 |
+| `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、動画と人物の作り方、Spirula Studio / Unreal / Three.js の注意 |
 | `scripts/` | 汎用の道具（座標系の設定、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、密な点群とその断面、動画の描画と点検、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
 | `recipes/` | シーンの種類ごとのレシピと実例の設定値（高架と街路、寺社の門と境内、ダムと洪水吐、木造校舎: 廃墟と復元・Three.js のページ付き、日本の伝統的な木造住宅）と、部材・植物・像・動画のコードの例 |
 
@@ -76,6 +76,7 @@ Claude Code で、たとえば次のように頼むと使われます。
 | `BLENDER_SHARED` | Blender とエージェントの双方から見える共有フォルダ |
 | `SFM_DIR` | COLMAP 形式の SfM フォルダ |
 | `PROJECT_DIR` | 案件の作業フォルダ |
+| `SPIRULA_EXE` | Spirula Studio の実行ファイル（`spirula.exe`）の場所（3DGS を使う場合のみ） |
 | `AWAM_SCRIPTS` | このスキルの `scripts/` の場所（スクリプトを `exec` で実行する場合のみ必要） |
 
 ## 記事と作例
@@ -100,7 +101,7 @@ Claude Code で、たとえば次のように頼むと使われます。
 
 このスキルは、次の物の使い方に触れていますが、いずれも同梱していません。別途入手し、それぞれの利用規約に従ってください。
 
-- [Blender](https://www.blender.org/)、Metashape、[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)、[LichtFeld Studio](https://github.com/MrNeRF/LichtFeld-Studio)、[COLMAP](https://colmap.github.io/)、Unreal Engine
+- [Blender](https://www.blender.org/)、Metashape、[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)、[Spirula Studio](https://github.com/harry7557558/spirula-studio)、[COLMAP](https://colmap.github.io/)、Unreal Engine
 - [Poly Haven](https://polyhaven.com/) のテクスチャ、Unreal Engine 用の植物アセット
 - [MPFB](https://static.makehumancommunity.org/mpfb.html)（Blender のアドオン。人物の実例が、その素体と変形のデータ（CC0）を読み込みます）
 - [国土地理院の標高タイル](https://maps.gsi.go.jp/development/ichiran.html)（利用するときは出典の明記が必要です）
