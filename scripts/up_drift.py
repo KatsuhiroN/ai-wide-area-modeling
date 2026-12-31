@@ -21,12 +21,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def edges(job):
     """great circles of the straight edges of one frame: normals in the model frame and arc length in degrees"""
-    import cv2
+    import cv2, exr
     cv2.setNumThreads(1); cams, up0, tol = job; G = []; lsd = cv2.createLineSegmentDetector(1)
     for c in cams:
         f = -np.array(c["rot"])[:, 2]
         if abs(f[2]) > .8: continue                                                                    # looks at the sky or the floor
-        g = cv2.imdecode(np.fromfile(c["photo"], np.uint8), cv2.IMREAD_GRAYSCALE)
+        g = exr.imread(c["photo"], gray=True, turn=False)
         if g is None: continue
         k = min(1.0, 1500 / max(g.shape)); g = cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else g; sx, sy = c["w"] / g.shape[1], c["h"] / g.shape[0]
         L = lsd.detect(g)[0]
@@ -100,7 +100,7 @@ def write(a):
         for n, x, q in zip(names, N, Q): im = P.imgs[n]; R = ci.rotation(im) @ P.R.T @ q.T; t = -R @ x; f.write("%d %s %s %d %s\n\n" % (im["id"], " ".join("%.12g" % v for v in quat(R)), " ".join("%.12g" % v for v in t), im["camera_id"], n))
     pts = P.points_raw(); Y = S.flat(P.to_model(pts["xyz"]))[0].astype("<f4"); v = np.empty(len(Y), [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1")]); v["x"], v["y"], v["z"] = Y.T; v["red"], v["green"], v["blue"] = pts.get("rgb", np.full((len(Y), 3), 128, np.uint8)).T
     with open(os.path.join(d, "points3D.ply"), "wb") as f: f.write(("ply\nformat binary_little_endian 1.0\nelement vertex %d\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n" % len(v)).encode()); f.write(v.tobytes())
-    c = dict(P.cfg); c.update(sfm_dir=d, sparse_dir=d, frame=dict(R=np.eye(3).tolist(), origin_raw=[0, 0, 0], up_raw=[0, 0, 1], up_method="vertical edges along the walk (up_drift.py)", ref_camera=P.cfg["frame"].get("ref_camera"), ground_d=0, note="straightened copy: metres, Z up; raw = model"), scale=dict(m_per_unit=1.0, source="frame already in metres; old: %s" % json.dumps(P.cfg["scale"], ensure_ascii=False)), straightened=dict(source=P.path, surface=S.dump())); c.pop("lfs", None); c.pop("viewport_at_setup", None)
+    c = dict(P.cfg); c.update(sfm_dir=d, sparse_dir=d, frame=dict(R=np.eye(3).tolist(), origin_raw=[0, 0, 0], up_raw=[0, 0, 1], up_method="vertical edges along the walk (up_drift.py)", ref_camera=P.cfg["frame"].get("ref_camera"), ground_d=0, note="straightened copy: metres, Z up; raw = model"), scale=dict(m_per_unit=1.0, source="frame already in metres; old: %s" % json.dumps(P.cfg["scale"], ensure_ascii=False)), straightened=dict(source=P.path, surface=S.dump())); c.pop("splat", None)
     json.dump(c, open(os.path.join(d, "project.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False); g = np.degrees(S.grad(X[:, :2])); print("straightened %d photos and %d points -> %s" % (len(names), len(Y), d)); print("lean removed: x %+.2f .. %+.2f, y %+.2f .. %+.2f deg;  camera heights %.2f .. %.2f m (before %.2f .. %.2f)" % (g[:, 0].min(), g[:, 0].max(), g[:, 1].min(), g[:, 1].max(), *np.percentile(N[:, 2], [2, 98]), *np.percentile(X[:, 2], [2, 98]))); print("measure again there to check:  python up_drift.py %s measure" % os.path.join(d, "project.json"))
 
 def cloud(a):

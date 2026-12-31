@@ -1,11 +1,14 @@
 """Crop an image region and overlay a labelled pixel grid (full-resolution pixel coordinates) for reading features.
-usage: python gridcrop.py <image> x0,y0,x1,y1 <out> [--step 50] [--scale 1.0]"""
-import sys, argparse
+usage: python gridcrop.py <image> x0,y0,x1,y1 <out> [--step 50] [--scale 1.0] [--exposure 0]"""
+import sys, os, argparse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 from PIL import Image, ImageDraw
 ap = argparse.ArgumentParser(); ap.add_argument("img"); ap.add_argument("box"); ap.add_argument("out")
 ap.add_argument("--step", type=int, default=50); ap.add_argument("--scale", type=float, default=1.0)
+ap.add_argument("--exposure", type=float, default=0.0, help="OpenEXR photos: brighter by so many stops")
 a = ap.parse_args(); x0, y0, x1, y1 = [int(v) for v in a.box.split(",")]
-im = Image.open(a.img).convert("RGB").crop((x0, y0, x1, y1))
+im = exr.open_image(a.img, exr.settings(stops=a.exposure)).convert("RGB").crop((x0, y0, x1, y1))
 if a.scale != 1: im = im.resize((int(im.width * a.scale), int(im.height * a.scale)))
 d = ImageDraw.Draw(im); s = a.scale
 for x in range((x0 // a.step + 1) * a.step, x1, a.step):

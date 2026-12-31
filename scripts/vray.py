@@ -1,7 +1,7 @@
-"""Triangulate model-frame points from pixels picked in a view set (LFS viewport captures or photos with fov_v).
+"""Triangulate model-frame points from pixels picked in a view set of `views.py saved` / `look` (3DGS pictures with fov_v).
 usage: python vray.py <project_dir> <set> "<idx>:<u>:<v>:<label>[:z=<h>]" ...
   2+ picks of a label -> closest point of the rays; 1 pick with z=h -> intersection with plane z=h.
-Pixels are full-resolution pixels of the capture (views/<set>/lfs_LFS_view_XX.png)."""
+Pixels are full-resolution pixels of the picture (views/<set>/gs_look_XX.png)."""
 import sys, os, json, numpy as np
 d, s = sys.argv[1], sys.argv[2]
 cams = json.load(open(os.path.join(d, "views", s + ".json"), encoding="utf-8"))

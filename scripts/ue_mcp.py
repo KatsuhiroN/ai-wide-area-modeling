@@ -1,4 +1,4 @@
-r"""Call the Unreal Editor MCP server directly over HTTP (JSON-RPC), like lfs_mcp.py does for LichtFeld.
+r"""Call the Unreal Editor MCP server directly over HTTP (JSON-RPC).
 Use when the editor runs its MCP server (ModelContextProtocol plugin, default http://127.0.0.1:8000/mcp) but the
 client session has no unreal-mcp tools registered.
 

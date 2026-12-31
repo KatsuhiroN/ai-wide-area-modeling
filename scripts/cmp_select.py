@@ -12,6 +12,7 @@ of it (Project.project_model) and add that face by hand.
 import os, sys, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+import exr
 import colmap_io
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
@@ -23,7 +24,7 @@ T = json.load(open(a.targets, encoding="utf-8"))
 names = sorted(P.imgs); C = np.array([colmap_io.cam_center(P.imgs[n]) for n in names]); Cm = P.to_model(C)
 
 def sharp_dark(path):
-    im = Image.open(path).convert("L"); im.thumbnail((640, 640))
+    im = exr.open_image(path).convert("L"); im.thumbnail((640, 640))
     lap = im.filter(ImageFilter.Kernel((3, 3), (0, 1, 0, 1, -4, 1, 0, 1, 0), 1, 128))
     v = np.asarray(lap, float); g = np.asarray(im, float); return float(v.var()), float((g < 25).mean())
 
@@ -52,7 +53,7 @@ for t in T:
     res[t["key"]] = dict(note=t.get("note", ""), xyz=list(X), cands=[dict(name=s[1], u=s[2], v=s[3], dist=round(s[4], 1), sharp=round(s[5])) for s in scored[:a.n]])
     row = Image.new("RGB", (384 * a.n, 384))
     for i, s in enumerate(scored[:a.n]):
-        im = Image.open(P.photo_path(s[1])).convert("RGB"); k = 384 / im.width; im = im.resize((384, int(im.height * k)))
+        im = exr.open_image(P.photo_path(s[1])).convert("RGB"); k = 384 / im.width; im = im.resize((384, int(im.height * k)))
         dr = ImageDraw.Draw(im); x, y = s[2] * k, s[3] * k; dr.ellipse([x - 10, y - 10, x + 10, y + 10], outline=(255, 255, 0), width=3)
         dr.rectangle([0, 0, 384, 30], fill=(0, 0, 0)); dr.text((4, 2), "%s #%d d%.0fm" % (t["key"], i, s[4]), fill=(255, 255, 0)); dr.text((4, 16), s[1][-40:], fill=(255, 255, 0))
         row.paste(im, (384 * i, 0))

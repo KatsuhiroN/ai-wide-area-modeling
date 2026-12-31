@@ -5,7 +5,6 @@ usage: python band_heights.py <scratch_dir> "<lat0>:<lat1>,<lat0>:<lat1>,..." <s
 Lateral is measured from the smoothed route (same as build_v3 / straighten). For each window and band it prints a
 compact height profile (0.5-unit bins, '#' dense ... ' ' empty) so different deck levels (twin decks at
 different heights, upper / lower ramps) are visible at a glance, plus the lowest dense layer above 2.5 units.
-Also prints the route (s, lat) of an LFS viewpoint if env LFS_EYE="x,y,z" (world, from camera_get) is set.
 """
 import sys, os, json, numpy as np
 SP = sys.argv[1]; SH = os.environ.get("BLENDER_SHARED", "")
@@ -36,6 +35,3 @@ for s0 in np.arange(S0, S1, WIN):
         dense = [bins[k] for k in range(len(h)) if bins[k] >= 2.5 and h[k] > 0.35 * mx]
         row += f"| [{a:g},{b:g}] {prof} low={dense[0] if dense else '-'} "
     print(row)
-eye = os.environ.get("LFS_EYE")
-if eye:
-    print("(set LFS_EYE handling in the caller: needs the world->leveled transform)")

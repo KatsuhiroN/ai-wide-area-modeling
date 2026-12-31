@@ -4,16 +4,16 @@
 
 | 方法 | 見えるもの | 道具 |
 |---|---|---|
-| A. 写真の視点での 4 列比較 | 形の欠け・余分・位置のずれ・向き（表と裏）・見え方 | `views.py select/lfs` → `bl_views.py` → `compare_sheet.py` |
-| B. ユーザーの LFS 視点の再現 | ユーザーが気にしている場所そのもの | `views.py viewport` → 同上 |
+| A. 写真の視点での 4 列比較 | 形の欠け・余分・位置のずれ・向き（表と裏）・見え方 | `views.py select/splat` → `bl_views.py` → `compare_sheet.py` |
+| B. ユーザーの視点の再現 | ユーザーが気にしている場所そのもの | `views.py saved` → 同上 |
 | C. 点群との 3D 距離 | 系統的なずれ（厚み・オフセット）、作り忘れ、根拠の無い形 | `export_points.py` → `bl_point_diff.py` |
 | D. 個別の点の三角測量 | 細い物・点群に無い物の位置、寸法（スケール） | `views.py find` → `pick3d.py` |
-| G. 密な点群との断面と距離 | 面が丸ごと奥行きや高さの向きにずれている所（写真の重ねでは見えない、数 cm〜20 cm の誤り） | `pano_mvs.py` などの点群 → `cloud_model.py`、`blender/bl_cloud_diff.py` |
+| G. 密な点群との断面と距離 | 面が丸ごと奥行きや高さの向きにずれている所（写真の重ねでは見えない、数 cm〜20 cm の誤り） | Spirula Studio の密な点群（`export_points.py dense`）→ `cloud_model.py`、`blender/bl_cloud_diff.py` |
 
 ## A. 4 列比較（写真｜3DGS｜Blender｜重ね）
 ```
 python views.py P.json select <set> --near x,y,z --n 6 [--maxdist 40]    # その点が写っている写真を、向きを散らして選ぶ
-python views.py P.json lfs <set>                                          # 同じ学習カメラで 3DGS をレンダリング
+python views.py P.json splat <set>                                        # 同じ学習カメラで 3DGS をレンダリング
 (Blender) VIEWCFG={"set": "<set>", "mode": "render", "width": 640}; exec bl_views.py
 python compare_sheet.py P.json <set>                                      # views\<set>_sheet.png と _scores.json
 ```
@@ -25,12 +25,12 @@ python compare_sheet.py P.json <set>                                      # view
 - 物の両側を見ます。`--near` は方位 45° ごとに散らして選びます。向き（標識や窓の表）は、表が見える写真がどの方向から撮ったものかで決まります。
 - 撮影リグのビュー名（front/left/…）は、手持ちの 360° カメラでは向きが一定ではありません。左右の判断は座標で行います。
 
-## B. ユーザーの LFS 視点
-ユーザーが LFS で視点を見せて「ここが違う」と言ったら、まずその視点を再現します。
+## B. ユーザーの視点
+ユーザーが「ここが違う」と言ったら、Spirula Studio の 3D ビューでその場所を開いて Ctrl+1 を押してもらい、まずその視点を再現します。
 ```
-python views.py P.json viewport            # camera_get + その画面のキャプチャ → views\lfs_view.json
-(Blender) VIEWCFG={"set": "lfs_view", "mode": "render"} ; exec bl_views.py
-python compare_sheet.py P.json lfs_view    # 1 列目と 2 列目は同じ LFS キャプチャになる
+python views.py P.json saved                # 最後に保存した視点と、その 3DGS の絵 → views\user_view.json
+(Blender) VIEWCFG={"set": "user_view", "mode": "render"} ; exec bl_views.py
+python compare_sheet.py P.json user_view   # 1 列目と 2 列目は同じ 3DGS の絵になる
 ```
 `mode: "create"` にすると、Blender に同じカメラを作ります。ユーザーが Blender 側でその視点から覗けます。
 
@@ -141,7 +141,7 @@ blender -b --factory-startup scene.blend -P bl_bg.py -- bl_floor_diff.py FLOORDI
 ## G. 密な点群とモデルを、断面と距離で比べる
 写真との重ねは、画面の横と縦のずれには敏感ですが、**面が丸ごと奥行きの向きにずれていても、線はほとんど動きません**。天井、窓の出、壁の厚み、床の高さがこれに当たります。実例では、写真と並べて合格にした部屋から、15〜20 cm 高い天井が見つかりました。部屋や面が一通りできた時点で 1 度、細かい物を作る前に必ずかけます。
 ```
-python cloud_slice.py <点群> index                                                   # 最初に 1 回（pano_mvs.py の fuse の後なら不要）
+python export_points.py P.json dense                                                   # 最初に 1 回。<点群> は <project_dir>/dense
 python cloud_model.py voxels <点群> v.npz x0,x1,y0,y1,z0,z1                           # 2.5 cm 升に間引く
 blender -b --factory-startup scene.blend -P bl_bg.py -- bl_cloud_diff.py CLOUD @d0.json    # {"mode": "dist", "voxels": "v.npz", "part": "0/4"} 〜 "3/4" を並行に
 python cloud_model.py list v.npz                                                       # ずれた塊の一覧。向き・距離・場所・近い材質
@@ -161,6 +161,6 @@ python cloud_model.py plane <点群> x0,x1,y0,y1,z0,z1 [2 つ目の箱] --normal
 2. 区間・部位ごとに A を 4〜6 視点で行います。直したら同じ視点で再確認します（edge match と目視）。
 3. C で、系統的なずれと作り忘れを洗い出します。
    密な点群があるなら、C の代わりに G をかけます。C は疎な点で全体の抜けを、G は面ごとの数 cm のずれを見つけます。
-4. 最後に、ユーザーの LFS 視点（B）と、全体を見渡す視点で画像を作り、ユーザーに送ります。
+4. 最後に、ユーザーの視点（B）と、全体を見渡す視点で画像を作り、ユーザーに送ります。
 5. 材質と光まで入ったら、E の差分比較を回します。写真と並べた比較フォルダ（写真・レンダー・`cameras.json`・一覧画像）は、ユーザーが自分で見比べる資料にもなります。
 6. 最後に、調整に使っていない視点（F）と、撮影位置・面の重なりの検査を通します。

@@ -11,7 +11,7 @@ from project import Project
 P = Project(sys.argv[1]); chosen = json.load(open(sys.argv[2], encoding="utf-8")); out = sys.argv[3]; os.makedirs(out, exist_ok=True)
 cams = []
 for i, c in enumerate(chosen, 1):
-    cam = P.camera(c["image"]); stem = "%02d_%s" % (i, c["key"]); ext = os.path.splitext(c["image"])[1]
+    cam = P.camera(c["image"]); stem = "%02d_%s" % (i, c["key"]); ext = os.path.splitext(P.photo_path(c["image"]))[1]
     shutil.copy2(P.photo_path(c["image"]), os.path.join(out, stem + "_photo" + ext))
     cam.update(stem=stem, key=c["key"], note=c.get("note", ""), source_image=c["image"], photo_file=stem + "_photo" + ext); cams.append(cam)
     print(stem, c["image"], [round(v, 2) for v in cam["loc"]], "f %.1f  %dx%d" % (cam["fx"], cam["w"], cam["h"]))

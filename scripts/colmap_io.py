@@ -8,13 +8,15 @@ r"""Read COLMAP sparse models (text or binary) and project points into the photo
 
 Conventions: COLMAP camera axes are x right, y DOWN, z forward. R = qvec2rotmat(q) maps world -> camera,
 C = -R^T t, and the camera axes in world coordinates are the columns of R^T.
-Distortion parameters are read but ignored by project() (fine for PINHOLE / undistorted 3DGS datasets).
+project() and pixel_ray() are for pinhole cameras: other lenses are straightened by setup_project.py first (lens.py has their formulas).
 """
 import os, struct, numpy as np
 
 CAMERA_MODELS = {0: ("SIMPLE_PINHOLE", 3), 1: ("PINHOLE", 4), 2: ("SIMPLE_RADIAL", 4), 3: ("RADIAL", 5), 4: ("OPENCV", 8),
                  5: ("OPENCV_FISHEYE", 8), 6: ("FULL_OPENCV", 12), 7: ("FOV", 5), 8: ("SIMPLE_RADIAL_FISHEYE", 4),
-                 9: ("RADIAL_FISHEYE", 5), 10: ("THIN_PRISM_FISHEYE", 12)}
+                 9: ("RADIAL_FISHEYE", 5), 10: ("THIN_PRISM_FISHEYE", 12), 11: ("RAD_TAN_THIN_PRISM_FISHEYE", 16), 12: ("SIMPLE_DIVISION", 4),
+                 13: ("DIVISION", 5), 14: ("SIMPLE_FISHEYE", 3), 15: ("FISHEYE", 4), 16: ("EUCM", 6), 17: ("EQUIRECTANGULAR", 2)}
+ONE_FOCAL = {"SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "SIMPLE_DIVISION", "SIMPLE_FISHEYE"}
 
 def qvec2rotmat(q):
     w, x, y, z = np.asarray(q, float) / np.linalg.norm(q)
@@ -25,9 +27,13 @@ def qvec2rotmat(q):
 def intrinsics(cam):
     """(fx, fy, cx, cy) for any COLMAP model."""
     m, p = cam["model"], cam["params"]
-    if m in ("SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "FOV"):
-        return p[0], p[0], p[1], p[2]
+    if m == "EQUIRECTANGULAR": return cam["width"] / (2 * np.pi), cam["height"] / np.pi, cam["width"] / 2, cam["height"] / 2
+    if m in ONE_FOCAL: return p[0], p[0], p[1], p[2]
     return p[0], p[1], p[2], p[3]
+
+def extra(cam):
+    """distortion parameters: what follows focal length and principal point"""
+    return [] if cam["model"] == "EQUIRECTANGULAR" else cam["params"][3 if cam["model"] in ONE_FOCAL else 4:]
 
 def find_sparse(root):
     for d in (root, os.path.join(root, "sparse", "0"), os.path.join(root, "sparse"), os.path.join(root, "colmap", "sparse", "0")):
@@ -100,25 +106,46 @@ def read_points(d):
     if os.path.exists(pp): return read_ply(pp)
     raise FileNotFoundError("no points3D in " + d)
 
+def _ply_head(f):
+    """header of an open PLY file -> format, number of vertices, [(property, type)]; the file then stands at the first vertex"""
+    hdr = []
+    while True:
+        b = f.readline(); l = b.decode("ascii", "ignore").strip(); hdr.append(l)
+        if l == "end_header": break
+        if not b: raise ValueError("not a PLY file: %s" % f.name)
+    fmt = [h.split()[1] for h in hdr if h.startswith("format")][0]
+    n = int([h.split()[2] for h in hdr if h.startswith("element vertex")][0])
+    props, inv = [], False
+    for h in hdr:
+        if h.startswith("element"): inv = h.split()[1] == "vertex"
+        elif h.startswith("property") and inv: props.append((h.split()[-1], h.split()[1]))
+    return fmt, n, props
+
+_PLY_TYPES = {"float": "<f4", "float32": "<f4", "double": "<f8", "float64": "<f8", "uchar": "u1", "uint8": "u1", "int": "<i4", "int32": "<i4",
+              "uint": "<u4", "short": "<i2", "ushort": "<u2", "char": "i1"}
+
+def ply_chunks(p, size=4000000):
+    """(number of points, iterator of (xyz float64, rgb uint8 or None)): clouds of 10^8 points without holding them in memory"""
+    with open(p, "rb") as f: fmt, n, props = _ply_head(f); at = f.tell()
+    if fmt == "ascii": d = read_ply(p); return n, iter([(d["xyz"], d.get("rgb"))])
+    dt = np.dtype([(nm, _PLY_TYPES[t]) for nm, t in props])
+    if fmt != "binary_little_endian" or os.path.getsize(p) < at + n * dt.itemsize: raise ValueError("cut off or not little-endian: %s" % p)
+    def parts():
+        with open(p, "rb") as f:
+            f.seek(at)
+            for i in range(0, n, size):
+                k = min(size, n - i); a = np.frombuffer(f.read(k * dt.itemsize), dt, k)
+                yield np.c_[a["x"], a["y"], a["z"]].astype(float), np.c_[a["red"], a["green"], a["blue"]].astype(np.uint8) if "red" in dt.names else None
+    return n, parts()
+
 def read_ply(p, fields=None):
     """Binary little-endian / ASCII PLY vertices -> dict with 'xyz', 'rgb' (if present) and every raw field."""
     with open(p, "rb") as f:
-        hdr = []
-        while True:
-            l = f.readline().decode("ascii", "ignore").strip(); hdr.append(l)
-            if l == "end_header": break
-        fmt = [h.split()[1] for h in hdr if h.startswith("format")][0]
-        n = int([h.split()[2] for h in hdr if h.startswith("element vertex")][0])
-        props, inv = [], False
-        for h in hdr:
-            if h.startswith("element"): inv = h.split()[1] == "vertex"
-            elif h.startswith("property") and inv: props.append((h.split()[-1], h.split()[1]))
-        tm = {"float": "<f4", "float32": "<f4", "double": "<f8", "uchar": "u1", "uint8": "u1", "int": "<i4", "int32": "<i4",
-              "uint": "<u4", "short": "<i2", "ushort": "<u2", "char": "i1"}
+        fmt, n, props = _ply_head(f)
         if fmt == "ascii":
             a = np.loadtxt(f, max_rows=n); arr = {nm: a[:, i] for i, (nm, _) in enumerate(props)}
         else:
-            dt = np.dtype([(nm, tm[t]) for nm, t in props]); a = np.frombuffer(f.read(n * dt.itemsize), dtype=dt, count=n)
+            dt = np.dtype([(nm, _PLY_TYPES[t]) for nm, t in props]); a = np.frombuffer(f.read(n * dt.itemsize), dtype=dt, count=n)
             arr = {nm: a[nm] for nm, _ in props}
     out = {k: v for k, v in arr.items() if fields is None or k in fields}
     out["xyz"] = np.c_[arr["x"], arr["y"], arr["z"]].astype(float)

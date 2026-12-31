@@ -52,7 +52,10 @@ def read_exr(p):
     for k in range(b.nsubimages):
         q = oiio.ImageBuf(p, k, 0); a = q.get_pixels(oiio.FLOAT); out.update({c: a[..., i] for i, c in enumerate(q.spec().channelnames)})
     return out
-def photo01(p):
+def photo01(p, color=None):
+    """photo as sRGB 0..1, bottom row first"""
+    if p.lower().endswith(".exr"):                                                                    # scripts/exr.py: the same colours as in the other tools
+        X_ = {"__name__": "exr"}; f = os.path.join(globals().get("SH", D_), "..", "exr.py"); exec(compile(open(f, encoding="utf-8").read(), f, "exec"), X_); return X_["read"](p, color)[::-1] / 255.0
     im = bpy.data.images.load(p, check_existing=False); im.colorspace_settings.name = "Non-Color"; w_, h_ = im.size; a = np.empty(w_ * h_ * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(h_, w_, 4)[..., :3].astype(float)
 def fmt(f):
     if hasattr(r.image_settings, "media_type"): r.image_settings.media_type = "MULTI_LAYER_IMAGE" if f == "OPEN_EXR_MULTILAYER" else "IMAGE"        # Blender 5: the file formats offered depend on it
@@ -63,7 +66,7 @@ def shoot(c):
     if matmap:
         k = next(n for n in E if "IndexMA" in n or "Material Index" in n); np.savez(os.path.join(D_, "_mat", c["stem"] + ".npz"), m=np.round(E[k]).astype(np.int32)[2::5, 2::5] - 1, names=np.array([m.name for m in MATS]), step=5)
     if tone_on:
-        g = lambda ch: next(E[n] for n in E if n == ch or n.endswith("Combined." + ch)); x = np.stack([g(ch) for ch in "RGB"], -1).astype(float); ph = photo01(os.path.join(D_, c.get("photo_file", c["stem"] + "_photo.png")))[::-1]; al = g("A").astype(float) if skyout else None; sk = T_["skyfill"](ph, al, c["rot"], c["fx"], c["fy"], c["cx"], c["cy"]) if skyout and ph.shape[:2] == al.shape else None; al = al if sk is not None else None; t = T_["match"](x, T_["stats"](T_["small"](ph, 475)), al, sk); levels[c["stem"]] = {k: round(v, 3) for k, v in t.items()}; y = T_["tone"](x, alpha=al, sky=sk, **t)
+        g = lambda ch: next(E[n] for n in E if n == ch or n.endswith("Combined." + ch)); x = np.stack([g(ch) for ch in "RGB"], -1).astype(float); ph = photo01(os.path.join(D_, c.get("photo_file", c["stem"] + "_photo.png")), c.get("exr"))[::-1]; al = g("A").astype(float) if skyout else None; sk = T_["skyfill"](ph, al, c["rot"], c["fx"], c["fy"], c["cx"], c["cy"]) if skyout and ph.shape[:2] == al.shape else None; al = al if sk is not None else None; t = T_["match"](x, T_["stats"](T_["small"](ph, 475)), al, sk); levels[c["stem"]] = {k: round(v, 3) for k, v in t.items()}; y = T_["tone"](x, alpha=al, sky=sk, **t)
         im = bpy.data.images.new("_tone", x.shape[1], x.shape[0], alpha=False); a = np.ones((x.shape[0], x.shape[1], 4), np.float32); a[..., :3] = y[::-1]; im.pixels.foreach_set(a.ravel()); im.filepath_raw = png; im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
     else: bpy.data.images["Render Result"].save_render(png)
     os.remove(q)

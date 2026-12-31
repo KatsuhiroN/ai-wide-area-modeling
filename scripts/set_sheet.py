@@ -2,13 +2,15 @@
 usage: python set_sheet.py <project_dir> <set> [--tile 400] [--cols 6] [--out sheet.jpg]"""
 import sys, os, json, argparse, numpy as np
 from PIL import Image, ImageDraw
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 ap = argparse.ArgumentParser(); ap.add_argument("dir"); ap.add_argument("set"); ap.add_argument("--tile", type=int, default=400)
 ap.add_argument("--cols", type=int, default=6); ap.add_argument("--out")
 a = ap.parse_args()
 cams = json.load(open(os.path.join(a.dir, "views", a.set + ".json"), encoding="utf-8"))
 T = a.tile; tiles = []
 for i, c in enumerate(cams):
-    im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((T, T * 2)); tiles.append((c, im))
+    im = exr.open_image(c["photo"], c.get("exr")).convert("RGB"); im.thumbnail((T, T * 2)); tiles.append((c, im))
 H = max(im.size[1] for _, im in tiles); cols = min(a.cols, len(tiles)); rows = (len(tiles) + cols - 1) // cols
 S = Image.new("RGB", (cols * T, rows * H))
 for i, (c, im) in enumerate(tiles):

@@ -22,13 +22,15 @@ common: --size 950x700  (pixels are always those of a picture of this size)
 
 Frame and face come from the image name: "..._00012_left.jpg" -> frame 12, face left. Other names: add to project.json
 "rig": {"pattern": "(?P<frame>...)_(?P<face>...)$"} (regular expression on the name without extension; frame must be unique per
-exposure). The faces must be undistorted pinhole pictures of the same instant; how many there are does not matter.
+exposure; when several folders hold the same numbers, the folder is put in front: cam0__12). The faces must be undistorted pinhole pictures of the same instant (setup_project.py makes them from 360 and fisheye photos); how many there are does not matter.
 A frame that does not exist stops the run before anything is written: an old picture left in place is easily taken for the new one.
 """
 import sys, os, re, json, functools, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
-PATTERN = r"(?P<frame>\d+)_(?P<face>[A-Za-z]+)$"
+import exr
+from photos import flat
+PATTERN = r"(?P<frame>\d+)_(?P<face>[A-Za-z]+)$"; FACE = re.compile(r"(?P<frame>.+)_(?P<face>front|right|back|left|top|bottom)$")
 
 def basis(yaw, pitch=0.0):
     a, e = np.radians(yaw), np.radians(pitch); f = np.array([np.sin(a) * np.cos(e), np.cos(a) * np.cos(e), np.sin(e)]); r = np.array([np.cos(a), -np.sin(a), 0.0])
@@ -44,11 +46,16 @@ def boxblur(a, r):
 class Rig:
     def __init__(self, project):
         self.P = Project(project); pat = re.compile(self.P.cfg.get("rig", {}).get("pattern", PATTERN)); self.F = {}
+        self.pat, self.folders = pat, False; seen = [self.key(n) for n in self.P.names()]; self.folders = len(set(seen)) < len(seen)       # the same numbers in several folders
         for n in self.P.names():
-            m = pat.search(os.path.splitext(n)[0]); k, face = (m.group("frame"), m.group("face")) if m else (os.path.splitext(n)[0], "photo"); k = str(int(k)) if k.isdigit() else k
+            k, face = self.key(n)
             if face in self.F.setdefault(k, {}): sys.exit("two images for frame %s, face %s (%s, %s): set rig.pattern in project.json" % (k, face, self.F[k][face], n))
             self.F[k][face] = n
         self.keys = list(self.F); self.C = np.array([self.P.camera(next(iter(self.F[k].values())))["loc"] for k in self.keys]); self.centre = dict(zip(self.keys, self.C))
+    def key(self, name):
+        """image name -> frame, face.  "cam0/x_0012_front.jpg" -> 12, front; when several folders hold a frame 12: cam0__12"""
+        s = flat(name); d = flat(os.path.dirname(name.replace("\\", "/")) + "/x")[:-1]; m = self.pat.search(s); q = m or FACE.match(s); k, face = (q.group("frame"), q.group("face")) if q else (s, "photo"); k = str(int(k)) if k.isdigit() else k
+        return (d + k if m and self.folders else k), face
     def parse(self, s):
         q = s.split(":")
         if len(q) < 4: sys.exit("shot spec is frame:yaw:pitch:fov, got " + s)
@@ -58,7 +65,7 @@ class Rig:
     @functools.lru_cache(maxsize=48)
     def face(self, name):
         from PIL import Image
-        return np.asarray(Image.open(self.P.photo_path(name)).convert("RGB"))
+        return np.asarray(exr.open_image(self.P.photo_path(name)).convert("RGB"))
     @functools.lru_cache(maxsize=None)
     def cam(self, name): return self.P.camera(name)
     def sample(self, k, D):
