@@ -10,6 +10,7 @@
 |---|---|
 | 学習カメラの姿勢・写真・初期点群 | データセットの COLMAP（`config.json` の `data` が場所）を直接読む（`colmap_io.py`） |
 | 3DGS 本体 | 結果フォルダの `.ply`（`<名前>.ply` か `<名前>_step-NNN.ply`）。`export_points.py P.json 3dgs` が読む。`.spz` / `.sog` / 圧縮 `.ply` / Y-up の `.ply` は `spirula export` で普通の `.ply` に直してから読む（自動） |
+| 密な点群 | データセットの `dense` フォルダの `.ply`。`export_points.py P.json dense` がいちばん新しい物を読み、モデル座標に直す（下の「密な点群」） |
 | 写真と同じ視点の 3DGS 画像 | `views.py P.json splat <set>`（中身は `spirula render`）。差分確認の要 |
 | 任意の視点の 3DGS 画像 | `views.py P.json look ex,ey,ez tx,ty,tz [<set>]` |
 | ユーザーが見ている視点 | ユーザーに 3D ビューで **Ctrl+1**（〜5）を押してもらい、`views.py P.json saved`。今の画面を直接読む方法は無い |
@@ -31,6 +32,21 @@
 - `--export-y-up true` で保存した `.ply` は軸が回っています（ヘッダーに `supersplat_y_up`）。Spirula は自分で戻して読みますが、ほかのソフトは戻しません。
 - 保存した視点（データセットのフォルダの `.spirula-views.json`）は raw 座標です。データセットが見つからないときだけ `.ply` の座標になります。
 - `setup_project.py` は、3DGS の点と COLMAP の点の位置と大きさが合うかを検査します。警告が出たら、別のデータセットの結果か、編集画面で動かしたモデルです。原因が分かるまで先に進みません。
+
+## 密な点群（`spirula dense`）
+Spirula Studio が、写真と求め済みのカメラ姿勢から作ります。Spirula の中で完結し、**PyTorch は要りません**。魚眼と 360° の写真もそのまま使えます。
+```
+spirula dense <データセット> --preset fast|balanced|high --checkpoint <romav2.0.1.pt>
+python export_points.py P.json dense
+```
+- **RoMa v2 の重みファイル（`romav2.0.1.pt`）は付属せず、自動でダウンロードもされません。** ユーザーに入手してもらい、使用条件も確かめてもらいます。`spirula weights set romav2.0.1 <ファイル>` で登録すると `--checkpoint` を省けます。
+- 結果は `<データセット>/dense/<日時>_<preset>.ply` です。何度か作った場合は、Spirula の学習と同じく、いちばん新しい物を使います。別の物は `--ply` で渡します。
+- 座標は COLMAP（raw）です。3DGS の `.ply` のようなずれはありません。**そのまま `cloud_slice.py --from` に渡すと、向きも縮尺も合いません。** 必ず `export_points.py` を通します。
+- 点群に法線はありません。`cloud_model.py plane --normal` は、面の向きを仮定する役目だけになり、向きの違う点を除けません。箱を、測りたい面だけが入る大きさにします。`cloud_slice.py --mode ground` は、木の葉の下面なども拾うことがあります。
+- 座標は、姿勢を求めたときの物です。姿勢を求め直したら、点群も作り直します。`WARNING` が出たら使いません。ずれが小さいと警告は出ないので、断面を写真とも見比べます。
+- `up_drift.py write` で直したプロジェクトでも、同じコマンドで直した座標になります（`up_drift.py cloud` は要らない）。
+- 数億点になることがあります。範囲が決まっていれば `--box=x0,y0,z0,x1,y1,z1`（モデル座標）で切り出します。
+- ガラス、水面、白い無地の壁、葉の間の空は、点が無いか、信用できないことがあります。
 
 ## `spirula render` の要点
 `spirula render <cam.json> --model <.ply> -o <出力> --kind frames|video|photo --overwrite`

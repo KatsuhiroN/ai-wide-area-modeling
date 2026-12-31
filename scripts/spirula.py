@@ -61,6 +61,20 @@ def newest_ply(run):
     latest = [p for p in c if step(p) < 0]                                     # written as the latest state, without a step in the name
     return max(latest, key=os.path.getmtime) if latest else max(c, key=step) if c else None
 
+def newest_dense(*folders):
+    """the dense cloud that `spirula dense` (or the dense step in the window) made for a dataset: the newest point cloud below <dataset>/dense,
+    the one Spirula itself trains from.  Folders: the dataset, or its sparse / sparse/0.  The cloud is in COLMAP (raw) coordinates."""
+    for d in filter(None, folders):
+        d = os.path.abspath(d)
+        while re.fullmatch(r"sparse|\d+", os.path.basename(d)) and not os.path.isdir(os.path.join(d, "dense")): d = os.path.dirname(d)
+        c = []
+        for r, sub, files in os.walk(os.path.join(d, "dense")):
+            sub[:] = [s for s in sub if not s.startswith(".")]                 # .work: half-finished runs
+            for f in files:
+                p = os.path.join(r, f); h = ply_header(p) if f.endswith(".ply") else ""
+                if re.search(r"element vertex 0*[1-9]", h) and not re.search(r"element face 0*[1-9]", h) and not is_splat(p): c.append(p)
+        if c: return max(c, key=os.path.getmtime)
+
 class Splat:
     """A run folder of Spirula Studio, or a single splat file (then ply = raw unless scene_transform.json lies next to it)."""
     def __init__(self, path):
@@ -173,6 +187,7 @@ def main():
         V = s.saved_views()
         if a.what == "check":
             print("splat file   %s%s\ndataset      %s\nply = %.6g * R @ raw + %s   (%s)" % (s.ply, "" if is_plain(s.ply) else "   (packed or Y-up: export_points.py converts it)", s.dataset or "unknown (give --sfm)", s.scale, s.t.round(4).tolist(), "scene_transform.json" if s.has_transform else "no scene_transform.json: taken as COLMAP coordinates"))
+            print("dense cloud  %s" % (newest_dense(s.dataset, a.sfm) or "none (spirula dense, or the dense step in the window)"))
             e = find_exe(a.exe); run(["render", "--help"], e); run(["export", "--help"], e); print("program      %s   render and export: ok" % e)
         print("saved views  %s: %d" % (s.views_file, len(V)))
         for v in V: print("  %d %-20s eye %s  fov %.0f deg across" % (v["slot"], v["name"], v["eye"].round(3).tolist(), v["fov_h"]))

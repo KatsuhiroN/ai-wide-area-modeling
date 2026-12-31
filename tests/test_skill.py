@@ -1,7 +1,7 @@
 r"""Tests with a synthetic capture; about a minute.  Needs numpy, Pillow and OpenCV.
 
   python tests/test_skill.py                    everything that needs no other program
-  python tests/test_skill.py Photos             one group: Frames, Photos, Lenses, Spirula (they can run side by side)
+  python tests/test_skill.py Photos             one group: Frames, Dense, Photos, Lenses, Spirula (they can run side by side)
   SPIRULA_EXE=<spirula.exe> python tests/test_skill.py      also draws the splats with the real Spirula Studio (Linux without a screen: xvfb-run -a in front)
 """
 import sys, os, json, shutil, subprocess, tempfile, unittest, numpy as np
@@ -45,6 +45,33 @@ class Frames(Case):
         from PIL import Image
         for n in names: Image.open(P.photo_path(n)).convert("RGBA").save(os.path.join(sh, "views", "a", "bl_%s.png" % photos.flat(n)))
         o = tool("compare_sheet.py", self.pj, "a"); self.assertEqual(o.count("covers 100%"), 6, o); tool("views.py", self.pj, "find", "0,8,1", "--out", os.path.join(self.d, "s.png"))
+
+class Dense(Case):
+    """the dense cloud of Spirula Studio: found, moved into the model frame, measured"""
+    def scene(self):
+        P = self.setup_project(); g = np.random.default_rng(2); n = 60000; self.floor = np.c_[g.uniform(-6, 6, n), g.uniform(.5, 14, n), g.normal(0, .002, n)]; self.wall = np.c_[g.uniform(-4, 4, n), 13 + g.normal(0, .002, n), g.uniform(0, 3, n)]
+        self.X = np.r_[self.floor, self.wall]; self.C = np.r_[np.full((n, 3), 60), np.tile([200, 30, 30], (n, 1))]; D = self.D = os.path.join(self.d, "data", "dense"); far = np.full((9, 3), 1e4)
+        synth.dense(os.path.join(D, "2026-12-01_fast.ply"), far, far * 0); synth.dense(os.path.join(D, "2026-12-30_balanced.ply"), synth.raw(self.X), self.C); synth.dense(os.path.join(D, ".work", "run", "roma.ply"), far, far * 0)
+        with open(os.path.join(D, "mesh.ply"), "wb") as f: f.write(b"ply\nformat binary_little_endian 1.0\nelement vertex 9\nproperty float x\nelement face 3\nproperty list uchar int vertex_indices\nend_header\n" + bytes(200))
+        for i, f in enumerate(("2026-12-01_fast.ply", "2026-12-30_balanced.ply", ".work/run/roma.ply", "mesh.ply")): os.utime(os.path.join(D, f), (1e9 + i, 1e9 + i))
+        return P
+    def cloud(self, P): from cloud_slice import Cloud; return Cloud(os.path.join(P.dir, "dense"))
+    def test_measured(self):
+        P = self.scene(); o = tool("export_points.py", self.pj, "dense"); self.assertIn("2026-12-30_balanced.ply", o); self.assertNotIn("WARNING", o); c = self.cloud(P); self.assertEqual(len(c.X), 120000); T = P.to_model(synth.raw(self.X))
+        np.testing.assert_allclose(np.sort(c.X, 0), np.sort(T, 0), atol=1e-3); w = c.box((-3, 12.5, .5), (3, 13.5, 2.5)); self.assertGreater(len(w[0]), 1000); self.assertTrue((w[1] == [200, 30, 30]).all()); self.assertAlmostEqual(np.median(w[0][:, 1]), 13, delta=.03)
+        for m in ("color", "ground"): f = os.path.join(self.d, m + ".png"); tool("cloud_slice.py", c_ := os.path.join(P.dir, "dense"), f, "top", "-6,6,0,14,-1,3", .05, "--mode", m); self.assertTrue(os.path.getsize(f) > 1000)
+        self.assertIn("normal", tool("cloud_model.py", "plane", c_, "-3,3,12.5,13.5,.5,2.5", "--normal=0,-1,0"))
+        self.assertIn("export_points.py", tool("setup_project.py", P.dir, "--rescale", 2 * P.S, "test")); tool("export_points.py", self.pj, "dense", "--box=-3,20,1,3,30,5"); self.assertAlmostEqual(np.median(self.cloud(P).X[:, 1]), 26, delta=.06)
+    def test_only_colmap(self):
+        """without a training run: found from sparse/0"""
+        P = self.scene(); Q = os.path.join(self.d, "p2"); self.assertIn("2026-12-30_balanced.ply", tool("setup_project.py", Q, "--sfm", os.path.join(self.d, "data", "sparse", "0"), "--images", os.path.join(self.d, "data", "images"))); self.assertIn("120000 points ->", tool("export_points.py", os.path.join(Q, "project.json"), "dense"))
+    def test_straightened(self):
+        P = self.scene(); from up_drift import Surface
+        S = Surface(1, [0, 5], 10, [-9, -9], [9, 19], [.02, -.03]); d = os.path.join(self.d, "straight"); os.makedirs(d); c = dict(P.cfg, sfm_dir=d, frame=dict(R=np.eye(3).tolist(), origin_raw=[0, 0, 0]), scale=dict(m_per_unit=1.0), straightened=dict(source=P.path, surface=S.dump())); c.pop("splat")
+        json.dump(c, open(os.path.join(d, "project.json"), "w")); tool("export_points.py", os.path.join(d, "project.json"), "dense"); T = S.flat(P.to_model(synth.raw(self.X)))[0]; np.testing.assert_allclose(np.sort(self.cloud(Project(os.path.join(d, "project.json"))).X, 0), np.sort(T, 0), atol=1e-3)
+    def test_wrong_or_missing(self):
+        P = self.scene(); f = os.path.join(self.d, "other.ply"); synth.dense(f, self.X * 9, self.C); self.assertIn("WARNING", tool("export_points.py", self.pj, "dense", "--ply", f)); shutil.rmtree(self.D); self.assertIn("no dense cloud", tool("export_points.py", self.pj, "dense", ok=False))
+        self.assertIn("20100 points", tool("export_points.py", self.pj, "sfm"))
 
 class Photos(Case):
     SUB = ["cam%d/%04d.png" % (i % 2, i // 2) for i in range(6)]

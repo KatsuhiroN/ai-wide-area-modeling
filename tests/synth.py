@@ -36,6 +36,11 @@ def make(root, camera=PIN, names=None, photo=lambda n: "data/images/" + n, image
     R, t = P[2]; dump(dict(version=1, views=[dict(slot=1, name="here", pos=(-R.T @ t).tolist(), rot_wxyz=spirula.quat(R.T * [1, -1, -1]).tolist(), camera_model=0, fov_deg=70., ortho=False, aspect=1.6, saved_unix=5)]), D, ".spirula-views.json")
     return D, run
 
+def dense(path, X, C):
+    """a point cloud as `spirula dense` writes it: double coordinates, colours, no normals, the number of points with leading zeros"""
+    A = np.empty(len(X), [("p", "<f8", 3), ("c", "u1", 3)]); A["p"], A["c"] = X, C; os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f: f.write(("ply\nformat binary_little_endian 1.0\nelement vertex %020d\n" % len(A) + "".join("property %s\n" % k for k in ("double x", "double y", "double z", "uchar red", "uchar green", "uchar blue")) + "end_header\n").encode() + A.tobytes())
+
 def blob(path, color):
     """centre (u, v) and size of the pixels of that colour in a picture"""
     a = np.asarray(Image.open(path).convert("RGB"), float); v, u = np.nonzero(np.abs(a - color).max(2) < 110); return (u.mean() + .5, v.mean() + .5, len(u)) if len(u) else (np.nan, np.nan, 0)

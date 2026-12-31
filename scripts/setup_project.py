@@ -33,7 +33,9 @@ os.makedirs(a.project_dir, exist_ok=True); PJ = os.path.join(a.project_dir, "pro
 
 if a.rescale:
     from project import Project
-    P = Project(PJ); P.set_scale(float(a.rescale[0]), a.rescale[1]); print("scale ->", P.S, "m/unit"); sys.exit()
+    P = Project(PJ); P.set_scale(float(a.rescale[0]), a.rescale[1]); print("scale ->", P.S, "m/unit")
+    if os.path.exists(os.path.join(P.dir, "dense_idx.npz")): print("the dense cloud still has the old scale: run  python export_points.py %s dense  again" % PJ)
+    sys.exit()
 
 def unit(v): v = np.asarray(v, float); return v / np.linalg.norm(v)
 
@@ -149,3 +151,6 @@ Cm = S * (C - origin) @ R.T
 print("reference camera", ref, "| scale %.4g m/unit (%s)" % (S, src))
 print("cameras in model frame (m): x %.1f..%.1f  y %.1f..%.1f  z %.2f..%.2f" % (Cm[:, 0].min(), Cm[:, 0].max(), Cm[:, 1].min(), Cm[:, 1].max(), *np.percentile(Cm[:, 2], [5, 95])))
 print("wrote", PJ)
+from spirula import newest_dense
+d = newest_dense(splat.dataset if splat else None, sfm)
+print("dense cloud: %s" % ("%s  -> python export_points.py %s dense" % (d, PJ) if d else "none (Spirula Studio can make one: spirula dense <dataset>)"))

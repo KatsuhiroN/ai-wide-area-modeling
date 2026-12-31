@@ -19,7 +19,7 @@ This repository is a version of [AI Wide Area Modeling](https://github.com/Kotoh
 - Finishing loop: renders the final look with the photo's pose and lens, traces each difference to its cause and fixes it
 - Ports the finished model to Unreal Engine (optional)
 - Publishes it as a Three.js page for the browser (optional)
-- Checks long captures for lean and bending of the SfM result and straightens them; makes its own dense cloud from 360° photos when only sparse points exist (optional)
+- Checks long captures for lean and bending of the SfM result and straightens them; reads the dense cloud made by Spirula Studio, measures in its sections and compares the model with it (optional)
 - Makes comparison and making-of films: photo (3DGS) | render | solid model from the same moving camera, captions in Japanese and English, music made with numpy (optional)
 - Puts people in period clothes into a restored place (optional; the faces are never those of real people)
 
@@ -32,8 +32,8 @@ This repository is a version of [AI Wide Area Modeling](https://github.com/Kotoh
 | Python 3 with `numpy` and `Pillow` | yes | analysis scripts |
 | SfM result in COLMAP format (`cameras` / `images` / `points3D`, plus the photos) | yes | poses, photos, points. Results from other SfM software work once exported to COLMAP format |
 | Python packages `scipy`, `opencv-python` | for some tools | captures with distorted, fisheye or 360° photos (`opencv-python`), dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
-| PyTorch and an NVIDIA GPU | optional | own dense cloud from 360° photos (`pano_mvs.py`) |
-| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3DGS scene; without it the skill works from COLMAP and the photos alone |
+| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3DGS scene, making a dense cloud; without it the skill works from COLMAP and the photos alone |
+| RoMa v2 weights (`romav2.0.1.pt`) | optional | making a dense cloud in Spirula Studio. Spirula does not include the file: get it yourself and check its licence |
 | Unreal Engine and its MCP | optional | porting to a game engine |
 
 ## Preparing the input
@@ -51,6 +51,16 @@ The first step (`setup_project.py`) then does the following by itself:
 
 - **Finds the photos**: it reads the photo folder from `config.json` in the run and from `.spirula-dataset.json` in the dataset, and links the files, sub-folders included, to the COLMAP image names. When several files fit equally well it warns instead of guessing. If you moved the photos after training, pass their folder with `--images <folder>`.
 - **Corrects the lens**: distorted photos are written as straight ones to `pinhole/` in the working folder. Up to a 120° field of view a photo stays one picture; wider fisheye and 360° photos become up to six faces. The originals are not changed and the splats need no new training. The copies need disk space.
+
+#### Dense cloud (optional, recommended)
+
+To read dimensions to a few centimetres, let Spirula Studio make a dense cloud as well. **PyTorch is not needed.** Use the dense settings in the Spirula window, or this command:
+
+```bash
+spirula dense "<dataset folder>" --preset balanced --checkpoint "<path of romav2.0.1.pt>"
+```
+
+The result goes to the `dense` folder of the dataset. The skill finds the newest one and moves it into the model frame (metres). If you solve the camera poses again, make the cloud again too.
 
 ### With a COLMAP-format result only
 
@@ -90,7 +100,7 @@ Then ask Claude Code, for example:
 
 ## Tests
 
-`tests/` makes a small synthetic capture and checks the frames, the links between COLMAP and the photos, and the lenses (needs `opencv-python`, less than a minute).
+`tests/` makes a small synthetic capture and checks the frames, the links between COLMAP and the photos, the lenses and the import of dense clouds (needs `opencv-python`, less than a minute).
 
 ```bash
 python tests/test_skill.py
@@ -129,7 +139,8 @@ The Japanese editions are in [README.ja.md](README.ja.md#記事と作例).
 - This repository contains no capture data, 3D models or assets.
 - 3DGS scenes are read by calling Spirula Studio from the command line (`spirula render`, `spirula export`); its window need not be open. The view currently on screen cannot be read, so save the views you want to use with Ctrl+1 to Ctrl+5.
 - Lens correction changes the photos only, not mask images.
-- The automatic tests pass on Linux. Windows and real captures have not been tested yet.
+- The automatic tests pass on Linux. Windows and real captures (including clouds made by `spirula dense`) have not been tested yet.
+- `pano_mvs.py`, which makes a dense cloud from 360° photos, is kept as a fallback for when Spirula Studio cannot make one. Only this script needs PyTorch and an NVIDIA GPU.
 - The documents are mostly in Japanese, the comments in the scripts mostly in English.
 
 ## Third-party tools and assets

@@ -21,7 +21,7 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 | `lens.py` | 歪みのあるレンズ・魚眼・360° の写真を、歪みの無い写真と姿勢に直す（`setup_project.py` が使う）。COLMAP の全レンズ形式に対応。OpenCV が要る |
 | `project.py` | 座標変換（ply ↔ raw ↔ model）、写真のカメラを Blender 用に |
 | `up_drift.py` | 撮影経路に沿って、写真の縦の線から本当の鉛直を測り、SfM の傾きと反りを表にする（`measure`）。直した写し（COLMAP と `project.json`）と、直した点群を書く（`write`、`cloud`） |
-| `export_points.py` | SfM 点群・フィルタした 3DGS をモデル座標（m）で書き出す |
+| `export_points.py` | SfM 点群（`sfm`）・フィルタした 3DGS（`3dgs`）・**Spirula Studio の密な点群**（`dense`。`cloud_slice.py` と `cloud_model.py` でそのまま使える）をモデル座標（m）で書き出す |
 | `plot_points.py` | 点群の上面・正面・側面の画像（1 m グリッド付き）。断面にすると寸法が読める |
 | `views.py` | 写真の選択（ある点が写っている写真）、同じ視点の 3DGS（`splat`）、任意の視点の 3DGS（`look`）、ユーザーが Spirula で保存した視点（`saved`）、ユーザーに見せる視点（`show`） |
 | `pick_views.py` | ある点を画面中央に写した写真を、距離帯と方位を散らして選ぶ（＋一覧画像）。建物の外観を 4 方向から見るとき。`views.py select --near` は近い順なので、建物の真下の写真ばかりになる |
@@ -32,7 +32,7 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 | `pano_cam.py` | 360° の写真（cubemap の面）から、**どの向きでも**普通の写真として切り出す仮想カメラ。`フレーム:方位:仰角:画角` の 1 行で視点を書き、一覧（`look`）、点を狙った写真（`aim`）、三角測量（`tri`）、枝や電線の 3D 折れ線（`poly`）、仕上げの差分比較のセット作り（`set`）に使う |
 | `plane_rect.py` | 壁・床・天井の面を真正面から見た実寸の写真にする（モデル座標の目盛り付き。点群を渡すと、物に隠れた写真を除く）。窓の桟、板の幅、床の穴が 1〜2 cm で読める |
 | `sky_hull.py` | 多数の写真の空との境目から、木や屋根の高さの上限を平面図で出す。点群は木の先端が欠けるので、木の高さはこれで決める |
-| `pano_mvs.py` | 360° の写真と姿勢から、**自前の密な点群**を作る（パノラマ → コマごとの奥行き → 統合。GPU と PyTorch が要る）。疎な SfM 点しか無いとき、3DGS より正確な面が欲しいとき |
+| `pano_mvs.py` | **予備**: Spirula Studio で密な点群を作れないときに、360° の写真と姿勢から自前で作る（これだけは PyTorch と NVIDIA の GPU が要る） |
 | `cloud_slice.py` | 数千万点の密な点群に索引を付け、平面図・立面図・真上の図を目盛り付きで描く（建物の向きに回せる。Python からは `Cloud(prefix).box(...)` で切り出す） |
 | `cloud_model.py` / `blender/bl_cloud_diff.py` | **密な点群とモデルを比べる**: 点からモデルの面までの距離、ずれた塊の一覧（向き・距離・場所・近い材質）、点群の断面にモデルの切り口を赤で重ねた図、屋根や壁の平面の当てはめ（2 面なら棟や隅の線も）。写真の重ねでは見えない、天井や窓の数 cm〜20 cm のずれを見つける。使い方は verification.md の「G」 |
 | `set_sheet.py` | ビューセットの画像を、視点の位置付きで一覧にする |
@@ -120,13 +120,12 @@ python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/u
 - **スケールを確かめます。** 既知の寸法（ドア、天井高、階段、車線、横断歩道、車など。表は knowledge.md）の両端を `pick3d.py` で測ります。複数の手掛かりで整合する値を採り、`setup_project.py <dir> --rescale <m/unit> "<根拠>"` で直します。モデルを作り始める前に決めておくと、後で全部を作り直さずに済みます。
 - **360° の写真があるなら、壁・床・天井は `plane_rect.py` で真正面の実寸写真にして読みます。** 点群に出ない窓の桟や床の穴まで、直接数値で読めます。枝・電線は `pano_cam.py poly`、木の高さは `sky_hull.py` で測ります。
 - **測り始める前に、間違った場所に登録されたコマを外します**（似た部屋が続く建物で起きる。軌跡が 1 コマで数 m 跳ぶ所を探す）。
-- **360° の写真があり、疎な点しか無いなら、最初に `pano_mvs.py` で密な点群を作ります**（計算は裏で走らせる）。屋根の反り、段の高さ、樹冠、地面の高さは、`cloud_slice.py` の断面で読みます。
+- **密な点群は Spirula Studio で作った物を使います。** `setup_project.py` が、データセットの `dense` フォルダに有るかどうかを表示します。有れば読み込み、屋根の反り、段の高さ、樹冠、地面の高さを `cloud_slice.py` の断面で読みます。無ければ、ユーザーに Spirula で作ってもらうか、了解を得て `spirula dense <データセット>` を実行します（GPU を長く使い、RoMa v2 の重みファイルが要る。[references/spirula.md](references/spirula.md) の「密な点群」）。
 ```
-python pano_mvs.py P.json pano <work>
-python pano_mvs.py P.json depth <work> --gpu 0 [--part 0/2] [--every 3] [--tracks <COLMAP>]     # GPU ごとに 1 本
-python pano_mvs.py P.json fuse <work> <work>/dense
-python cloud_slice.py <work>/dense plan.png top x0,x1,y0,y1,z0,z1 0.01
+python export_points.py P.json dense                                  # <project_dir>/dense_xyz.npy など。索引も付く
+python cloud_slice.py <project_dir>/dense plan.png top x0,x1,y0,y1,z0,z1 0.01
 ```
+  縮尺（`--rescale`）を変えたら、`export_points.py P.json dense` をもう一度実行します。
 - 測った値と根拠は、パラメータファイル（JSON）に残します。
 
 ### 4. Blender で作る

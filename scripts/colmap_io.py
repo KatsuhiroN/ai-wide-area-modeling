@@ -106,25 +106,46 @@ def read_points(d):
     if os.path.exists(pp): return read_ply(pp)
     raise FileNotFoundError("no points3D in " + d)
 
+def _ply_head(f):
+    """header of an open PLY file -> format, number of vertices, [(property, type)]; the file then stands at the first vertex"""
+    hdr = []
+    while True:
+        b = f.readline(); l = b.decode("ascii", "ignore").strip(); hdr.append(l)
+        if l == "end_header": break
+        if not b: raise ValueError("not a PLY file: %s" % f.name)
+    fmt = [h.split()[1] for h in hdr if h.startswith("format")][0]
+    n = int([h.split()[2] for h in hdr if h.startswith("element vertex")][0])
+    props, inv = [], False
+    for h in hdr:
+        if h.startswith("element"): inv = h.split()[1] == "vertex"
+        elif h.startswith("property") and inv: props.append((h.split()[-1], h.split()[1]))
+    return fmt, n, props
+
+_PLY_TYPES = {"float": "<f4", "float32": "<f4", "double": "<f8", "float64": "<f8", "uchar": "u1", "uint8": "u1", "int": "<i4", "int32": "<i4",
+              "uint": "<u4", "short": "<i2", "ushort": "<u2", "char": "i1"}
+
+def ply_chunks(p, size=4000000):
+    """(number of points, iterator of (xyz float64, rgb uint8 or None)): clouds of 10^8 points without holding them in memory"""
+    with open(p, "rb") as f: fmt, n, props = _ply_head(f); at = f.tell()
+    if fmt == "ascii": d = read_ply(p); return n, iter([(d["xyz"], d.get("rgb"))])
+    dt = np.dtype([(nm, _PLY_TYPES[t]) for nm, t in props])
+    if fmt != "binary_little_endian" or os.path.getsize(p) < at + n * dt.itemsize: raise ValueError("cut off or not little-endian: %s" % p)
+    def parts():
+        with open(p, "rb") as f:
+            f.seek(at)
+            for i in range(0, n, size):
+                k = min(size, n - i); a = np.frombuffer(f.read(k * dt.itemsize), dt, k)
+                yield np.c_[a["x"], a["y"], a["z"]].astype(float), np.c_[a["red"], a["green"], a["blue"]].astype(np.uint8) if "red" in dt.names else None
+    return n, parts()
+
 def read_ply(p, fields=None):
     """Binary little-endian / ASCII PLY vertices -> dict with 'xyz', 'rgb' (if present) and every raw field."""
     with open(p, "rb") as f:
-        hdr = []
-        while True:
-            l = f.readline().decode("ascii", "ignore").strip(); hdr.append(l)
-            if l == "end_header": break
-        fmt = [h.split()[1] for h in hdr if h.startswith("format")][0]
-        n = int([h.split()[2] for h in hdr if h.startswith("element vertex")][0])
-        props, inv = [], False
-        for h in hdr:
-            if h.startswith("element"): inv = h.split()[1] == "vertex"
-            elif h.startswith("property") and inv: props.append((h.split()[-1], h.split()[1]))
-        tm = {"float": "<f4", "float32": "<f4", "double": "<f8", "uchar": "u1", "uint8": "u1", "int": "<i4", "int32": "<i4",
-              "uint": "<u4", "short": "<i2", "ushort": "<u2", "char": "i1"}
+        fmt, n, props = _ply_head(f)
         if fmt == "ascii":
             a = np.loadtxt(f, max_rows=n); arr = {nm: a[:, i] for i, (nm, _) in enumerate(props)}
         else:
-            dt = np.dtype([(nm, tm[t]) for nm, t in props]); a = np.frombuffer(f.read(n * dt.itemsize), dtype=dt, count=n)
+            dt = np.dtype([(nm, _PLY_TYPES[t]) for nm, t in props]); a = np.frombuffer(f.read(n * dt.itemsize), dtype=dt, count=n)
             arr = {nm: a[nm] for nm, _ in props}
     out = {k: v for k, v in arr.items() if fields is None or k in fields}
     out["xyz"] = np.c_[arr["x"], arr["y"], arr["z"]].astype(float)
