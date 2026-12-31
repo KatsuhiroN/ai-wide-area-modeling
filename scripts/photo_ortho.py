@@ -18,6 +18,7 @@ people) smear away from the camera that coloured them; shadows stay in the colou
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+import exr
 
 ap = argparse.ArgumentParser()
 ap.add_argument("project"); ap.add_argument("out"); ap.add_argument("--box", required=True)
@@ -62,7 +63,7 @@ for k, n in enumerate(names):
     uv, dep = P.project_model(n, pts[cand]); w, h = c["w"], c["h"]
     ok = (dep > 0.3) & (uv[:, 0] > 8) & (uv[:, 0] < w - 8) & (uv[:, 1] > 8) & (uv[:, 1] < h - 8)    # off the face seams
     if not ok.any(): continue
-    img = cv2.imread(P.photo_path(n)); idx = np.where(cand)[0][ok]; u = uv[ok]
+    img = exr.imread(P.photo_path(n)); idx = np.where(cand)[0][ok]; u = uv[ok]
     col[idx] = img[u[:, 1].astype(int), u[:, 0].astype(int)][:, ::-1]; best[idx] = dist[idx]
     if k % 100 == 0: print(k, n, int(np.isfinite(best).sum()))
 out = col.reshape(H, W, 3); out[~np.isfinite(best).reshape(H, W)] = 20

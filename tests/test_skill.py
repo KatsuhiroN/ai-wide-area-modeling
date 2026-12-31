@@ -1,12 +1,12 @@
 r"""Tests with a synthetic capture; about a minute.  Needs numpy, Pillow and OpenCV.
 
   python tests/test_skill.py                    everything that needs no other program
-  python tests/test_skill.py Photos             one group: Frames, Dense, Photos, Lenses, Spirula (they can run side by side)
+  python tests/test_skill.py Photos             one group: Frames, Dense, Photos, Exr, Lenses, Spirula (they can run side by side)
   SPIRULA_EXE=<spirula.exe> python tests/test_skill.py      also draws the splats with the real Spirula Studio (Linux without a screen: xvfb-run -a in front)
 """
 import sys, os, json, shutil, subprocess, tempfile, unittest, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); SC = os.path.join(HERE, "..", "scripts"); sys.path[:0] = [HERE, SC]
-import synth, lens, photos, colmap_io
+import synth, lens, photos, colmap_io, exr
 from project import Project
 
 def tool(name, *args, ok=True):
@@ -89,6 +89,47 @@ class Photos(Case):
         D = os.path.join(self.d, "i")
         for f in ("x/a.jpg", "y/a.jpg", "cam1/b.jpg", "masks/c.png", "d.jpg"): os.makedirs(os.path.dirname(os.path.join(D, f)), exist_ok=True); open(os.path.join(D, f), "w").close()
         _, extra, lost, twice = photos.link(["a.jpg", "cam0/b.jpg", "c.jpg", "q/d.jpg", "r/d.jpg"], [(D, "")]); self.assertEqual((extra, sorted(lost), sorted(twice)), ({}, ["c.jpg", "cam0/b.jpg"], ["a.jpg", "q/d.jpg", "r/d.jpg"]))
+
+try: import OpenImageIO
+except ImportError: OpenImageIO = None
+@unittest.skipUnless(OpenImageIO, "OpenImageIO is not installed")
+class Exr(Case):
+    NAMES = ["cam%d/%04d.exr" % (i % 2, i // 2) for i in range(6)]
+    def check_photos(self, P, least, tol=.6):
+        n = 0
+        for name in P.names():
+            self.assertTrue(P.photo_path(name).endswith(".exr")); uv, z = P.project_model(name, self.balls(P)); c = P.camera(name); a = exr.read(P.photo_path(name)).astype(float)
+            for (u, v), zz, col in zip(uv, z, synth.COLORS):
+                if zz > 0 and 16 < u < c["w"] - 16 and 16 < v < c["h"] - 16: y, x = np.nonzero(np.abs(a - col).max(2) < 110); self.assertLess(np.hypot(x.mean() + .5 - u, y.mean() + .5 - v), tol, (name, col)); n += 1
+        self.assertGreaterEqual(n, least)
+    def test_direct(self):
+        """nothing is converted, and every tool that opens photos can read them"""
+        sh = os.path.join(self.d, "shared"); os.makedirs(sh); P = self.setup_project("--shared", sh, names=self.NAMES); self.assertIn("6 photos, read directly", self.out); self.check_photos(P, 25); self.assertEqual([f for _, _, L in os.walk(P.dir) for f in L], ["project.json"])
+        tool("views.py", self.pj, "select", "a", "--every", 1); tool("views.py", self.pj, "find", "0,8,1", "--out", self.at("f.png")); tool("set_sheet.py", P.dir, "a", "--out", self.at("s.jpg")); tool("compare_sheet.py", self.pj, "a", "--out", self.at("c.jpg"))
+        tool("pick_views.py", self.pj, "b", "0,8,1", "--dmin", 1, "--dmax", 40); n = self.NAMES[4]; p = P.photo_path(n); tool("gridcrop.py", p, "0,0,640,480", self.at("g.png"))
+        json.dump([dict(key="ball", xyz=[0, 8, 1], dist=[2, 20])], open(self.at("t.json"), "w")); o = self.at("cmp"); tool("cmp_select.py", self.pj, self.at("t.json"), "--out", o); json.dump([dict(key="ball", image=n)], open(self.at("ch.json"), "w")); tool("cmp_set.py", self.pj, self.at("ch.json"), o)
+        from PIL import Image
+        Image.fromarray(exr.read(p)).save(os.path.join(o, "01_ball_blender.png")); r = tool("cmp_review.py", o, "patch", "01_ball", 0, 0, 640, 480); a, b = r.split("photo ")[1].split("blender "); self.assertEqual(a.split("]")[0], b.split("]")[0], r); tool("cmp_review.py", o, "sheets"); tool("cmp_review.py", o, "rank"); self.assertNotIn("Traceback", tool("up_drift.py", self.pj, "measure", "--step", 1, ok=False)); tool("photo_ortho.py", self.pj, self.at("o.png"), "--box=-3,4,3,12")
+        for f in ("f.png", "s.jpg", "c.jpg", "g.png"): self.assertGreater(np.asarray(Image.open(self.at(f)).convert("RGB")).max(), 180, f)
+    def test_blender_side(self):
+        """bl_cmp_render.py reads the photo itself; its function without Blender"""
+        s = open(os.path.join(SC, "blender", "bl_cmp_render.py"), encoding="utf-8").read(); s = s[s.index("def photo01"):s.index("def fmt(")]; f = self.at("a.exr"); a = np.zeros((4, 6, 3), np.float32); a[0] = .18; exr.save(f, a)
+        g = dict(os=os, np=np, D_=self.d, SH=os.path.join(SC, "blender")); exec(s, g); b = g["photo01"](f, exr.settings(stops=1)); self.assertAlmostEqual(b[-1, 2, 1], 162 / 255, delta=.01); self.assertEqual(b[0].max(), 0)
+    def at(self, f): return os.path.join(self.d, f)
+    def test_fisheye(self):
+        P = self.setup_project(camera=("OPENCV_FISHEYE", 1200, 1200, [370, 370, 600, 600, .02, -.004, 0, 0]), names=self.NAMES); self.assertIn("cam0/0001_front.exr", P.names()); self.check_photos(P, 25)
+        self.assertIn("straightening 0 photos", tool("setup_project.py", P.dir, "--splat", P.splat["path"])); np.testing.assert_allclose(exr.load(P.photo_path("cam0/0001_front.exr"))[1], exr.PRIMARIES["ACEScg"], atol=1e-6)
+    def test_panorama(self):
+        P = self.setup_project(camera=("EQUIRECTANGULAR", 2400, 1200, [2400, 1200]), names=["p_%04d.exr" % i for i in range(6)]); self.check_photos(P, 25); o = self.at("l.jpg"); tool("pano_cam.py", self.pj, "look", o, "2:0:0:80"); self.assertTrue(os.path.exists(o))
+    def test_settings(self):
+        """colours follow the training run; brightness can be changed later; bright light survives straightening"""
+        f = self.at("a.exr"); exr.save(f, np.full((8, 8, 3), .18, np.float32)); g = lambda **k: int(exr.read(f, exr.settings(k.pop("cfg", None), **k))[4, 4, 0])
+        self.assertEqual((g(), g(stops=1), g(cfg=dict(image_color_is_linear=False)), g(cfg=dict(image_color_is_linear=None, image_color_transfer="none"))), (118, 162, 46, 118))
+        exr.save(f, np.full((8, 8, 3), 37.5, np.float32)); self.assertAlmostEqual(float(exr.load(f)[0][4, 4, 0]), 37.5, delta=.5)
+        P = self.setup_project(names=self.NAMES); self.assertIn("dark", self.out); p = P.photo_path(self.NAMES[0]); exr.use(P.exr); a = exr.read(p); tool("photos.py", self.pj, "--exposure", 3); b = exr.read(p, Project(self.pj).exr); self.assertEqual(b.shape, a.shape); self.assertEqual(Project(self.pj).camera(self.NAMES[0])["exr"]["stops"], 3)
+    def test_data_window(self):
+        o = OpenImageIO; h = o.ImageSpec(6, 4, 3, o.HALF); h.x, h.y, h.full_x, h.full_y, h.full_width, h.full_height = 5, 1, 0, 0, 10, 8; f = self.at("w.exr"); w = o.ImageOutput.create(f); w.open(f, h); w.write_image(np.ones((4, 6, 3), np.float32)); w.close()
+        a = exr.load(f)[0]; self.assertEqual(a.shape, (8, 10, 3)); e = np.zeros((8, 10)); e[1:5, 5:] = 1; np.testing.assert_array_equal(a[..., 1], e)
 
 class Lenses(Case):
     def test_formulas(self):

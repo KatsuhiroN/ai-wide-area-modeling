@@ -27,6 +27,16 @@
 
 名前どおりの場所に無い写真は、これらのフォルダの下を探し、末尾から見てパスがいちばん合う物に対応付けます（後からサブフォルダに分けた、拡張子や大文字小文字が違う、など）。候補が並んだときと、フォルダ名が食い違うときは対応付けず、警告します。結果は `project.json` の `images_dir` と `photo_files` に入ります。比較画像の名前は、フォルダの区切りを `__` にします（`gs_cam0__0001.png`）。
 
+## EXR の写真
+写真を開く道具は、どれも EXR を直接読みます（`exr.py`、OpenImageIO を使用）。**JPEG や PNG の写しを作る必要はありません。**
+- 初めて使うときだけ `python -m pip install OpenImageIO` が要ります（道具が案内を出して止まる）。すでにある `project.json` もそのまま使えます。ただし、歪みのあるレンズで設定が途中で止まっていた案件は、`setup_project.py` をもう一度実行します。
+- 色は Spirula と同じ計算です。EXR は明るさに比例した値（リニア）として読み、ヘッダーの色域を sRGB に直します。学習の `config.json` に `image_color_is_linear`・`image_color_gamut`・`image_color_transfer` があれば、それに従います。
+- 写真が暗いと、設定のときに目安の段数が出ます。`python photos.py P.json --exposure 3` で、道具が作る画像だけを明るくします。3DGS の画像の明るさは変わりません。`cmp_set.py` や `views.py select` で作ったセットには前の明るさが残るので、作り直します。
+- EXR のファイルは、そのままでは画像として見られません。中を見るときは `gridcrop.py`（`--exposure` も使える）や `views.py find --out` の PNG で見ます。
+- 自分でスクリプトを書くときは、`Image.open` の代わりに `exr.open_image(path)`、`cv2.imread` の代わりに `exr.imread(path)` を使います。`recipes/` の実例のスクリプトは EXR に対応していません。
+- 歪みを直した写真（`pinhole/`）も EXR で、明るい所の値も残ります。圧縮は DWAB で、わずかに値が変わります（見た目では分からない程度）。
+- EXR は読むのに時間がかかります（2,400 万画素で 1 枚 1 秒ほど）。
+
 ## 座標系
 - **`.ply` の座標は、COLMAP の座標（raw）と同じとは限りません。** 原点から遠いシーンは学習の前に中心へずらされ（`scene_center`）、`relative_scale` を付けた学習では大きさも変わります。結果フォルダの `scene_transform.json` に `ply = scale · R @ raw + t` があり、`setup_project.py` が `project.json` の `splat.ply_from_raw` に写します。`.ply` だけを別の場所へ移すと、この情報が失われます。**`.ply` ではなく結果フォルダを渡します。**
 - `--export-y-up true` で保存した `.ply` は軸が回っています（ヘッダーに `supersplat_y_up`）。Spirula は自分で戻して読みますが、ほかのソフトは戻しません。

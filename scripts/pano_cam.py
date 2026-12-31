@@ -28,6 +28,7 @@ A frame that does not exist stops the run before anything is written: an old pic
 import sys, os, re, json, functools, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+import exr
 from photos import flat
 PATTERN = r"(?P<frame>\d+)_(?P<face>[A-Za-z]+)$"; FACE = re.compile(r"(?P<frame>.+)_(?P<face>front|right|back|left|top|bottom)$")
 
@@ -64,7 +65,7 @@ class Rig:
     @functools.lru_cache(maxsize=48)
     def face(self, name):
         from PIL import Image
-        return np.asarray(Image.open(self.P.photo_path(name)).convert("RGB"))
+        return np.asarray(exr.open_image(self.P.photo_path(name)).convert("RGB"))
     @functools.lru_cache(maxsize=None)
     def cam(self, name): return self.P.camera(name)
     def sample(self, k, D):

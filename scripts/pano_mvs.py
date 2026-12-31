@@ -23,6 +23,7 @@ and thin twigs give no points; moving people and cars mostly vanish in step 3.
 import sys, os, time, functools, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from concurrent.futures import ThreadPoolExecutor
+import exr
 from pano_cam import Rig, args, nums
 PW, PH = 4096, 2048; YAW = (0, 90, 180, 270); F0 = 360.0; W = 720; UP, DN = int(F0 * np.tan(np.radians(60))), int(F0 * np.tan(np.radians(42))); H = UP + DN          # size of the panoramas; focal length and size of the views
 CH = 260000                                                                                       # pixels per step on the GPU
@@ -37,7 +38,7 @@ def pano(job):
     if os.path.exists(f) and os.path.exists(f[:-4] + "_m.png"): return k
     im_, ok_, best = np.zeros((PH, PW, 3), np.uint8), np.zeros((PH, PW), np.uint8), np.full((PH, PW), .05, np.float32)
     for n in RIG.F[k].values():
-        c = RIG.cam(n); im = cv2.imread(c["photo"]); h, w = im.shape[:2]; q = DIRS @ np.array(c["rot"], np.float32); z = np.maximum(-q[..., 2], 1e-3); u = ((c["fx"] * q[..., 0] / z + c["cx"]) * w / c["w"] - .5).astype(np.float32); v = ((-c["fy"] * q[..., 1] / z + c["cy"]) * h / c["h"] - .5).astype(np.float32); m = (-q[..., 2] > best) & (u > -1.5) & (v > -1.5) & (u < w + .5) & (v < h + .5); best[m] = z[m]
+        c = RIG.cam(n); im = exr.imread(c["photo"]); h, w = im.shape[:2]; q = DIRS @ np.array(c["rot"], np.float32); z = np.maximum(-q[..., 2], 1e-3); u = ((c["fx"] * q[..., 0] / z + c["cx"]) * w / c["w"] - .5).astype(np.float32); v = ((-c["fy"] * q[..., 1] / z + c["cy"]) * h / c["h"] - .5).astype(np.float32); m = (-q[..., 2] > best) & (u > -1.5) & (v > -1.5) & (u < w + .5) & (v < h + .5); best[m] = z[m]
         im_[m] = cv2.remap(im, u, v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[m]; ok_[m] = 255; p = os.path.join(masks, n) if masks else ""; p = next((q_ for q_ in (p, p + ".png", os.path.splitext(p)[0] + ".png") if masks and os.path.exists(q_)), None)
         if p: ok_[m] = cv2.remap(cv2.imread(p, 0), u * cv2.imread(p, 0).shape[1] / w, v * cv2.imread(p, 0).shape[0] / h, cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE)[m]
     cv2.imwrite(f[:-4] + "_m.png", ok_); cv2.imwrite(f + ".part.jpg", im_, [cv2.IMWRITE_JPEG_QUALITY, 94]); os.replace(f + ".part.jpg", f); return k

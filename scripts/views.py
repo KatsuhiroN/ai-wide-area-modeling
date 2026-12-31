@@ -18,6 +18,7 @@ usage: python views.py <project.json> <command> ...
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+import exr
 from photos import flat
 
 def vec(s): return np.array([float(v) for v in s.split(",")])
@@ -99,7 +100,7 @@ def main():
             od = os.path.join(sh, "views", a.set); os.makedirs(od, exist_ok=True)
             for c in cams:
                 q = os.path.join(od, "photo_" + flat(c["name"]) + ".jpg")
-                im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
+                im = exr.open_image(c["photo"], c.get("exr")).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
         print(write_set(P, a.set, cams)); [print(" ", c["name"], np.round(c["loc"], 2).tolist()) for c in cams]
     elif cmd == "splat":
         ap.add_argument("set"); ap.add_argument("--width", type=int, default=640); a = ap.parse_args(rest); cams = read_set(P, a.set)
@@ -131,7 +132,7 @@ def main():
             from PIL import Image, ImageDraw
             T = 240; cols = 4; rows = (len(picks) + cols - 1) // cols; sheet = Image.new("RGB", (cols * T, rows * T), (30, 30, 30))
             for i, (d, n, u, v, vd) in enumerate(picks):
-                im = Image.open(P.photo_path(n)).convert("RGB"); r = a.crop // 2
+                im = exr.open_image(P.photo_path(n)).convert("RGB"); r = a.crop // 2
                 cr = im.crop((int(u) - r, int(v) - r, int(u) + r, int(v) + r)).resize((T, T)); dr = ImageDraw.Draw(cr)
                 dr.ellipse((T / 2 - 6, T / 2 - 6, T / 2 + 6, T / 2 + 6), outline=(255, 0, 0), width=2); dr.text((4, 4), "%s %.0fm" % (n[-24:], d), fill=(255, 255, 0))
                 sheet.paste(cr, ((i % cols) * T, (i // cols) * T))

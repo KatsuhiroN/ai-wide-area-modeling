@@ -15,7 +15,8 @@ Frames
     P.photo_path("frame_0012.png")
 """
 import os, json, numpy as np
-from photos import flat
+import exr
+from photos import flat, read_json
 
 class Project:
     def __init__(self, path):
@@ -26,6 +27,7 @@ class Project:
         self.S = float(self.cfg["scale"]["m_per_unit"])
         t = self.splat.get("ply_from_raw", {})
         self.sp = float(t.get("scale", 1)); self.Rp = np.array(t.get("R", np.eye(3)), float); self.tp = np.array(t.get("t", [0, 0, 0]), float)
+        self.exr = self.cfg.get("exr") or exr.settings(read_json(os.path.join(self.splat.get("path", ""), "config.json"))); exr.use(self.exr)          # how OpenEXR photos are shown
         self._colmap = None
 
     # ---- frames -------------------------------------------------------------------------------------------
@@ -69,8 +71,9 @@ class Project:
         r, d, f = colmap_io.cam_axes(im)
         rot = np.stack([self.dir_to_model(r), -self.dir_to_model(d), -self.dir_to_model(f)], axis=1)
         fx, fy, cx, cy = colmap_io.intrinsics(cam)
-        return dict(name=name, stem=flat(name), loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
-                    fx=fx, fy=fy, cx=cx, cy=cy, w=cam["width"], h=cam["height"], photo=self.photo_path(name))
+        p = self.photo_path(name); more = dict(exr=self.exr) if exr.is_exr(p) else {}
+        return dict(more, name=name, stem=flat(name), loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
+                    fx=fx, fy=fy, cx=cx, cy=cy, w=cam["width"], h=cam["height"], photo=p)
 
     def all_centers(self):
         """(names, (N,3) model-frame camera centres, (N,3) model-frame forward vectors)."""

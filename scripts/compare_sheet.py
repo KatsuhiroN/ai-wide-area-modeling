@@ -14,6 +14,7 @@ absolute score. Judge with your eyes: what is missing, what is offset, what face
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+import exr
 from photos import flat
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -41,7 +42,7 @@ for c in cams:
     gs_p = os.path.join(P.dir, "views", a.set, "gs_" + stem + ".png"); bl_p = os.path.join(sh, "views", a.set, "bl_" + stem + ".png")
     W = T; H = max(1, round(T * c["h"] / c["w"]))
     def load(p, mode="RGB"):
-        try: return Image.open(p).convert(mode).resize((W, H))
+        try: return exr.open_image(p, c.get("exr")).convert(mode).resize((W, H))
         except Exception: return None
     photo = load(c.get("photo", "")); gs = load(gs_p); bl = load(bl_p, "RGBA")
     blank = Image.new("RGB", (W, H), (70, 20, 20))

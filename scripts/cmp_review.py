@@ -29,9 +29,11 @@ photo object without red = missing), then before/after, then crops and probes fo
 import os, sys, json, glob, shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 
 D = sys.argv[1]; cmd = sys.argv[2]; args = sys.argv[3:]
-cams = json.load(open(os.path.join(D, "cameras.json"), encoding="utf-8"))
+cams = json.load(open(os.path.join(D, "cameras.json"), encoding="utf-8")); exr.use(cams)
 def photo_path(stem):
     c = [c for c in cams if c["stem"] == stem][0]; return os.path.join(D, c.get("photo_file", stem + "_photo.png"))
 def versions(): return sorted([p for p in glob.glob(os.path.join(D, "_v*")) if os.path.isdir(p)], key=lambda p: int(p.rsplit("_v", 1)[1]) if p.rsplit("_v", 1)[1].isdigit() else 0)
@@ -47,7 +49,7 @@ if cmd == "sheets":
     for c in cams:
         st = c["stem"]; bp = os.path.join(D, st + "_blender.png")
         if not os.path.exists(bp): continue
-        ph = Image.open(photo_path(st)).convert("RGB"); bl = Image.open(bp).convert("RGB")
+        ph = exr.open_image(photo_path(st)).convert("RGB"); bl = Image.open(bp).convert("RGB")
         e = edges(bl); ov = (np.asarray(ph, float) * .6).astype(np.uint8); ov[e] = (255, 0, 0); ov = Image.fromarray(ov)
         t = [x.resize((T, T * ph.height // ph.width)) for x in (ph, bl, ov)]
         for im, s in zip(t, ("photo", "blender", "overlay")): label(im, "%s  %s" % (st, s))
@@ -76,7 +78,7 @@ elif cmd == "rank":
     R = []
     for c in cams:
         bp = os.path.join(D, c["stem"] + "_blender.png")
-        if os.path.exists(bp): d = lab(Image.open(bp)) - lab(Image.open(photo_path(c["stem"]))); e = np.abs(d[..., 0]) + np.hypot(d[..., 1], d[..., 2]); j, i = np.unravel_index(e.argmax(), e.shape); R.append((e.mean(), *d.mean((0, 1)), c["stem"], int((i + .5) * c["w"] / 16), int((j + .5) * c["h"] / 12), *d[j, i]))
+        if os.path.exists(bp): d = lab(Image.open(bp)) - lab(exr.open_image(photo_path(c["stem"]))); e = np.abs(d[..., 0]) + np.hypot(d[..., 1], d[..., 2]); j, i = np.unravel_index(e.argmax(), e.shape); R.append((e.mean(), *d.mean((0, 1)), c["stem"], int((i + .5) * c["w"] / 16), int((j + .5) * c["h"] / 12), *d[j, i]))
     R.sort(key=lambda t: -t[0]); print("mean of all views %.1f   (render minus photo: dL light, da green to red, db blue to yellow)" % np.mean([t[0] for t in R]))
     for t in R[:int(args[0]) if args else None]: print("%5.1f  dL %+5.1f da %+5.1f db %+5.1f  %-28s worst at px %4d,%4d  dL %+.0f da %+.0f db %+.0f" % t)
 elif cmd in ("matgain", "gainfit"):
@@ -88,7 +90,7 @@ elif cmd in ("matgain", "gainfit"):
     for c in cams:
         st = c["stem"]; mp = os.path.join(D, "_mat", st + ".npz"); bp = os.path.join(D, st + "_blender.png"); pp = os.path.join(prev, st + "_blender.png") if cmd == "gainfit" else bp
         if not (os.path.exists(mp) and os.path.exists(bp) and os.path.exists(pp)): continue
-        z = np.load(mp); M, names, k = z["m"], [str(n) for n in z["names"]], int(z["step"]); size = Image.open(bp).size; f = lambda p: np.log(lin(np.asarray(Image.open(p).convert("RGB").resize(size).resize((size[0] // k, size[1] // k), Image.BOX), float) / 255) + .004); A, B, C = f(photo_path(st)), f(bp), f(pp); h, w = min(M.shape[0], A.shape[0]), min(M.shape[1], A.shape[1]); M, A, B, C = M[:h, :w], A[:h, :w], B[:h, :w], C[:h, :w]
+        z = np.load(mp); M, names, k = z["m"], [str(n) for n in z["names"]], int(z["step"]); size = Image.open(bp).size; f = lambda p: np.log(lin(np.asarray(exr.open_image(p).convert("RGB").resize(size).resize((size[0] // k, size[1] // k), Image.BOX), float) / 255) + .004); A, B, C = f(photo_path(st)), f(bp), f(pp); h, w = min(M.shape[0], A.shape[0]), min(M.shape[1], A.shape[1]); M, A, B, C = M[:h, :w], A[:h, :w], B[:h, :w], C[:h, :w]
         same = np.all([np.roll(np.roll(M, y, 0), x, 1) == M for y in (-1, 0, 1) for x in (-1, 0, 1)], 0); same[[0, -1]] = False; same[:, [0, -1]] = False
         soft = sum(np.roll(np.roll((A - B) @ Y, y, 0), x, 1) for y in (-1, 0, 1) for x in (-1, 0, 1)) / 9          # texture grain out, patches of sun and shade stay
         for m in np.unique(M[same]):
@@ -120,7 +122,7 @@ elif cmd == "crop":
     for i in range(1, len(args), 5):
         st = args[i]; x0, y0, x1, y1 = [int(v) for v in args[i + 1:i + 5]]; pair = []
         for p, s in ((photo_path(st), "photo"), (os.path.join(D, st + "_blender.png"), "blender")):
-            im = Image.open(p).convert("RGB").crop((x0, y0, x1, y1)); d = ImageDraw.Draw(im)
+            im = exr.open_image(p).convert("RGB").crop((x0, y0, x1, y1)); d = ImageDraw.Draw(im)
             for x in range((x0 // 100 + 1) * 100, x1, 100): d.line([(x - x0, 0), (x - x0, 10)], fill=(255, 255, 0)); d.text((x - x0 + 2, 10), str(x), fill=(255, 255, 0))
             for y in range((y0 // 100 + 1) * 100, y1, 100): d.line([(0, y - y0), (10, y - y0)], fill=(255, 255, 0)); d.text((12, y - y0 - 5), str(y), fill=(255, 255, 0))
             d.text((6, im.height - 14), "%s %s" % (st, s), fill=(255, 255, 0)); pair.append(im)
@@ -133,7 +135,7 @@ elif cmd == "patch":
     while i < len(args):
         st = args[i]; x0, y0, x1, y1 = [int(v) for v in args[i + 1:i + 5]]; i += 5; lab = ""
         if i < len(args) and not any(c["stem"] == args[i] for c in cams): lab = args[i]; i += 1
-        m = lambda p: np.asarray(Image.open(p).convert("RGB").crop((x0, y0, x1, y1)), float).reshape(-1, 3).mean(0).round().astype(int).tolist()
+        m = lambda p: np.asarray(exr.open_image(p).convert("RGB").crop((x0, y0, x1, y1)), float).reshape(-1, 3).mean(0).round().astype(int).tolist()
         line = "%-24s %-14s photo %s  blender %s" % (st, lab, m(photo_path(st)), m(os.path.join(D, st + "_blender.png")))
         if prev and os.path.exists(os.path.join(prev, st + "_blender.png")): line += "  %s %s" % (os.path.basename(prev)[1:], m(os.path.join(prev, st + "_blender.png")))
         print(line)

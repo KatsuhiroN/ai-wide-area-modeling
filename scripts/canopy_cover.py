@@ -14,6 +14,7 @@ Only for crowns that stand against the SKY: a window with a hill or a building b
 import sys, os, json, numpy as np
 from PIL import Image, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 from pano_cam import args as split_args, boxblur
 
 def smooth(I, w, s):
@@ -36,14 +37,14 @@ def unmix(rgb, scale=1.0):
 if __name__ == "__main__":
     pos, opt = split_args(sys.argv[1:]); show = []
     if "image" in opt:
-        U = unmix(Image.open(opt["image"]).convert("RGB")); x0, y0, x1, y1 = [int(v) for v in pos[:4]] if len(pos) >= 4 else (0, 0, U[0].shape[1], U[0].shape[0]); c = np.s_[y0:y1, x0:x1]; print("leaf %.3f  wood %.3f  burnt %.2f" % tuple(u[c].mean() for u in (U[0], U[1], U[3]))); sys.exit()
+        U = unmix(exr.open_image(opt["image"]).convert("RGB")); x0, y0, x1, y1 = [int(v) for v in pos[:4]] if len(pos) >= 4 else (0, 0, U[0].shape[1], U[0].shape[0]); c = np.s_[y0:y1, x0:x1]; print("leaf %.3f  wood %.3f  burnt %.2f" % tuple(u[c].mean() for u in (U[0], U[1], U[3]))); sys.exit()
     if len(pos) < 6: sys.exit(__doc__)
     D = pos[0]; cams = {c["stem"]: c for c in json.load(open(os.path.join(D, "cameras.json"), encoding="utf-8"))}; A = pos[1:]; i = 0; done = {}
     while i < len(A):
         st = A[i]; x0, y0, x1, y1 = [int(v) for v in A[i + 1:i + 5]]; i += 5; lab = ""
         if i < len(A) and A[i] not in cams: lab = A[i]; i += 1
         if st not in done:
-            P = [Image.open(os.path.join(D, f)).convert("RGB") for f in (cams[st].get("photo_file", st + "_photo.png"), st + "_blender.png")]; done[st] = [(p, unmix(p, p.width / 1000)) for p in P]
+            P = [exr.open_image(os.path.join(D, f), cams[st].get("exr")).convert("RGB") for f in (cams[st].get("photo_file", st + "_photo.png"), st + "_blender.png")]; done[st] = [(p, unmix(p, p.width / 1000)) for p in P]
             show.append(Image.fromarray(np.hstack([np.hstack([np.asarray(p), np.stack([np.uint8(255 * u[1]), np.uint8(255 * u[0]), np.uint8(90 * u[3])], -1)]) for p, u in done[st]])))
         c = np.s_[y0:y1, x0:x1]; q = [[u[k][c].mean() for k in (0, 1, 3)] + [(u[2] | (u[0] + u[1] > .2))[c].mean()] for _, u in done[st]]; f = [-np.log(max(1 - v[0], 1e-3)) for v in q]; note = "   ! little sky in the window: is a hill or a wall behind the crown?" if done[st][0][1][2][c].mean() < .03 else "   ! sky burnt out: the photo looks thinner than it was" if q[0][2] > .5 else ""
         print("%-24s %-12s photo leaf %.2f wood %.2f burnt %.2f | render leaf %.2f wood %.2f | leaves x %.2f%s" % (st, lab, q[0][0], q[0][1], q[0][2], q[1][0], q[1][1], f[0] / max(f[1], 1e-3), note))

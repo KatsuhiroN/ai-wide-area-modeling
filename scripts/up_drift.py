@@ -21,12 +21,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def edges(job):
     """great circles of the straight edges of one frame: normals in the model frame and arc length in degrees"""
-    import cv2
+    import cv2, exr
     cv2.setNumThreads(1); cams, up0, tol = job; G = []; lsd = cv2.createLineSegmentDetector(1)
     for c in cams:
         f = -np.array(c["rot"])[:, 2]
         if abs(f[2]) > .8: continue                                                                    # looks at the sky or the floor
-        g = cv2.imdecode(np.fromfile(c["photo"], np.uint8), cv2.IMREAD_GRAYSCALE)
+        g = exr.imread(c["photo"], gray=True, turn=False)
         if g is None: continue
         k = min(1.0, 1500 / max(g.shape)); g = cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) if k < 1 else g; sx, sy = c["w"] / g.shape[1], c["h"] / g.shape[0]
         L = lsd.detect(g)[0]

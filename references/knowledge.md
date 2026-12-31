@@ -204,7 +204,7 @@ SfM・3DGS の縮尺は不定です。複数の手掛かりを突き合わせ、
 - 同じパスに上書きした画像を Read すると、前の内容が返ることがあります。比較シートは版ごとに名前を変えて（`--out ..._v2.png`）確かめます。
 - **Blender の Python には scipy・cv2・shapely が無い。** 重い計算は外の Python で済ませ、`.npz` で渡す。外の numpy を PYTHONPATH に入れたまま Blender を起動すると、Blender の numpy が壊れて落ちる（起動する前に外す。bash なら `export -n PYTHONPATH`）。
 - **Blender の出力先は絶対パスで渡す。** 相対パスは、作業フォルダではなくドライブの直下に書かれることがある（`os.path.abspath` を通す）。
-- **EXR は、OpenCV では読めないことがある。** Blender の Python に入っている OpenImageIO で読む。Blender 5 の多層 EXR は、層が別々の画像（subimage）に分かれている。
+- **EXR は、OpenCV では読めないことがある。** OpenImageIO で読む（Blender の Python には入っている。外の Python には `pip install OpenImageIO`）。撮影写真が EXR のときは `exr.py` が読む（[spirula.md](spirula.md)）。Blender 5 の多層 EXR は、層が別々の画像（subimage）に分かれている。
 - **`scene.ray_cast` は、最初の 1 回が非常に遅い。** 植物などのインスタンスまで全部を木構造に入れるため。必要なメッシュだけで `BVHTree` を作る。
 - **同じ名前の物体を何千も作ると、Blender が極端に遅くなる。** 名前の後ろの番号を探し続けるため。通し番号の付いた名前を自分で付ける。まとめて消すときは `bpy.data.batch_remove` を使う。
 - **厚みを持たせる関数は、基準がどこかを確かめる。** 厚みの中心を基準にする関数で敷石を置くと、半分だけ地面に沈む。

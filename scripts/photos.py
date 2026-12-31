@@ -11,6 +11,7 @@ into sub-folders afterwards, other extension or case), the folders are searched 
 the end; other folder names on both sides are no match.  Two equally good files are never guessed between: such an image is reported and left out.
 
   python photos.py <project.json> [--images DIR]        check every link again, or link to photos that were moved
+  python photos.py <project.json> --exposure STOPS      show OpenEXR photos brighter (exr.py); nothing is written but this number
 """
 import sys, os, glob, json, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -98,7 +99,8 @@ def report(names, dirs, main, extra, lost, twice):
 
 def main():
     from project import Project
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("project"); ap.add_argument("--images"); a = ap.parse_args(); P = Project(a.project); ns = P.names()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("project"); ap.add_argument("--images"); ap.add_argument("--exposure", type=float); a = ap.parse_args(); P = Project(a.project); ns = P.names()
+    if a.exposure is not None: import exr; P.cfg["exr"] = dict(P.exr, stops=a.exposure); P.save(); exr.check([P.photo_path(n) for n in ns], P.cfg["exr"]); print("wrote", P.path); return
     if P.cfg.get("lens"): sys.exit("the photos of this project were straightened from other files: run setup_project.py again with --images DIR")
     if a.images:
         dirs = [(os.path.abspath(a.images), "--images")]; r = link(ns, dirs); report(ns, dirs, *r)

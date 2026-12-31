@@ -7,6 +7,8 @@ usage: python photo_bake_sample.py <cameras_model.npz> <bake_dir> <group> [<grou
 """
 import sys, os, argparse, numpy as np
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 
 ap = argparse.ArgumentParser(); ap.add_argument("cameras"); ap.add_argument("bake_dir"); ap.add_argument("groups", nargs="+")
 ap.add_argument("--pad", type=int, default=8); ap.add_argument("--sharp", type=float, default=4.0)
@@ -32,7 +34,7 @@ for g in a.groups:
         for ci in np.unique(cam[cam >= 0]):
             jobs.setdefault(int(ci), []).append((np.where(cam == ci)[0], uv, w))
     for k, (ci, lst) in enumerate(sorted(jobs.items())):
-        img = np.asarray(Image.open(photos[ci]).convert("RGB"))
+        img = np.asarray(exr.open_image(photos[ci]).convert("RGB"))
         msk = np.asarray(Image.open(masks[ci]).convert("L")) if masks[ci] else None
         for idx, uv, w in lst:
             u, v = uv[idx, 0], uv[idx, 1]

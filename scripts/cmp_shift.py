@@ -19,9 +19,10 @@ Plain views with the part near the middle are best:  python pano_cam.py P.json a
 import sys, os, json, numpy as np
 from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import exr
 from pano_cam import args as split_args, boxblur
 
-def grey(p): return np.asarray(Image.open(p).convert("L"), np.float32)
+def grey(p): return np.asarray(exr.open_image(p).convert("L"), np.float32)
 def blur(a, s): r = max(1, int(round((np.sqrt(4 * s * s + 1) - 1) / 2))); return boxblur(boxblur(boxblur(a, r), r), r)
 def grad(a):
     """size of the gradient, divided by its mean in the surroundings, so that light and dark places count alike"""
@@ -63,7 +64,7 @@ def solve(D, cams, p, half=.5, search=.3, dmax=15.0, cache=None):
 if __name__ == "__main__":
     pos, opt = split_args(sys.argv[1:])
     if len(pos) < 2: sys.exit(__doc__)
-    D = pos[0]; cams = json.load(open(os.path.join(D, "cameras.json"), encoding="utf-8")); cache, rows = {}, []
+    D = pos[0]; cams = json.load(open(os.path.join(D, "cameras.json"), encoding="utf-8")); exr.use(cams); cache, rows = {}, []
     if "only" in opt: cams = [c for c in cams if c["stem"] in opt["only"].split(",")]
     for a in pos[1:]:
         s, _, name = a.partition(":"); p = np.array([float(v) for v in s.split(",")]); R = solve(D, cams, p, float(opt.get("half", .5)), float(opt.get("search", .3)), float(opt.get("dmax", 15)), cache)

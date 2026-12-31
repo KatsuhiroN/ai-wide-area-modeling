@@ -33,6 +33,7 @@
 | COLMAP 形式の SfM 結果（`cameras` / `images` / `points3D`、写真） | 必須 | カメラ姿勢・写真・点群。他の SfM ソフトの結果も、COLMAP 形式に書き出せば使えます |
 | Python の `scipy`・`opencv-python` | 一部の道具で必要 | 歪みのあるレンズ・魚眼・360° の写真を使うとき（`opencv-python`）、密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
 | [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 以降 | 任意 | 3DGS を参照するとき、密な点群を作るとき。無くても、COLMAP と写真だけで使えます |
+| Python の `OpenImageIO` | EXR の写真を使うとき | EXR（OpenEXR）の写真を、変換せずに直接読むため。`python -m pip install OpenImageIO` で入ります |
 | RoMa v2 の学習済みファイル（`romav2.0.1.pt`） | 任意 | Spirula Studio で密な点群を作るとき。Spirula には付いていないので自分で入手し、使用条件も確かめてください |
 | Unreal Engine と、その MCP | 任意 | ゲームエンジンへ移すとき |
 
@@ -61,6 +62,18 @@ spirula dense "<データセットのフォルダ>" --preset balanced --checkpoi
 ```
 
 結果はデータセットの `dense` フォルダに入り、スキルがいちばん新しい物を自動で見つけて、モデルの座標（メートル）に直します。カメラ姿勢を求め直したときは、点群も作り直してください。
+
+#### EXR の写真
+
+EXR（OpenEXR）の写真も、JPEG などに変換せずそのまま使えます。Python に OpenImageIO を入れておいてください。
+
+```bash
+python -m pip install OpenImageIO
+```
+
+- 色は Spirula Studio と同じ計算で表示用に直します。学習の設定で色空間を指定していれば、それに従います。
+- 暗く現像した写真は、`--exposure <段数>` を付けると明るく表示できます。暗いときは、設定のときに目安の数字が出ます。元のファイルは変わりません。
+- 歪みのあるレンズ・魚眼・360° の写真は、歪みを直した写真を `pinhole/` に書き出します。元が EXR なら、これも EXR のままです。
 
 ### COLMAP 形式の結果だけを使う場合
 
@@ -100,7 +113,7 @@ Claude Code で、たとえば次のように頼むと使われます。
 
 ## テスト
 
-`tests/` は、小さな合成データを作り、座標系、COLMAP と写真の対応付け、レンズの補正、密な点群の読み込みを検査します（`opencv-python` が必要。1 分以内）。
+`tests/` は、小さな合成データを作り、座標系、COLMAP と写真の対応付け、レンズの補正、密な点群と EXR の読み込みを検査します（`opencv-python` が必要。EXR の検査には `OpenImageIO` も使用。1 分以内）。
 
 ```bash
 python tests/test_skill.py

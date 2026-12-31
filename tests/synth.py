@@ -2,7 +2,7 @@ r"""A small synthetic capture in the formats the skill reads: coloured balls ove
 the COLMAP text files and a run folder as Spirula Studio writes it (shifted and halved splats, config.json, scene_transform.json, a saved view)."""
 import sys, os, json, numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
-import spirula, lens
+import spirula, lens, exr
 from PIL import Image
 BALLS = np.array([[0, 8, 1], [-3, 9, 2], [3, 10, 1.5], [1, 12, 3], [-2, 7, .5]], float)          # metres, ground at z = 0
 COLORS = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255]])
@@ -10,6 +10,10 @@ Q = spirula.rotation([.9, .3, .1, .2]); ORG = np.array([120., -40, 15])
 def raw(X): return np.asarray(X) @ Q.T + ORG
 PLACES = ((-2, .2), (-1, .1), (0, 0), (1, -.1), (2, -.2), (0, -.3))                              # x of the camera, heading
 PIN = ("PINHOLE", 640, 480, [500, 520, 350, 215])                                                 # off-centre on purpose
+
+def photo_exr(path, a):
+    """8-bit sRGB picture as linear light with the primaries of ACEScg in the header"""
+    x = a / 255; x = np.where(x < .04045, x / 12.92, ((x + .055) / 1.055) ** 2.4); exr.save(path, x @ np.linalg.inv(np.reshape(exr.TO_709["ACEScg"], (3, 3))).T, exr.PRIMARIES["ACEScg"])
 
 def make(root, camera=PIN, names=None, photo=lambda n: "data/images/" + n, image_dir="images", record=None):
     """names: COLMAP image names; photo(name): where the file goes below root (None: no file); image_dir: what config.json says"""
@@ -21,7 +25,7 @@ def make(root, camera=PIN, names=None, photo=lambda n: "data/images/" + n, image
         a = np.zeros((h, w, 3), np.uint8); uv, ok = lens.forward(cam, raw(BALLS) @ R.T + t); V, U = np.mgrid[:h, :w] + .5
         for (u, v), k, c in zip(uv, ok, COLORS):
             if k: a[np.hypot(U - u, V - v) < 9.3] = c
-        p = os.path.join(root, photo(n)); os.makedirs(os.path.dirname(p), exist_ok=True); Image.fromarray(a).save(p, **({"quality": 97} if p.endswith("jpg") else {}))
+        p = os.path.join(root, photo(n)); os.makedirs(os.path.dirname(p), exist_ok=True); (photo_exr(p, a) if p.endswith(".exr") else Image.fromarray(a).save(p, **({"quality": 97} if p.endswith("jpg") else {})))
     S = os.path.join(D, "sparse", "0"); nums = lambda a: " ".join("%.12g" % v for v in a)
     open(os.path.join(S, "cameras.txt"), "w").write("1 %s %d %d %s\n" % (cam["model"], w, h, nums(cam["params"])))
     open(os.path.join(S, "images.txt"), "w").write("".join("%d %s %s 1 %s\n\n" % (i, nums(spirula.quat(R)), nums(t), n) for i, (n, (R, t)) in enumerate(zip(names, P), 1)))

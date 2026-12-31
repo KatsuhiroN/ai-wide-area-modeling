@@ -19,6 +19,7 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 | `setup_project.py` | `project.json` を作る: 3DGS と COLMAP の対応、写真との対応付け、レンズの歪みの補正、上方向、モデル座標系、スケール |
 | `photos.py` | COLMAP の画像名と写真のファイルを対応付ける（`setup_project.py` が使う）。単体では対応の点検と、写真を移した後の付け直し（`--images`） |
 | `lens.py` | 歪みのあるレンズ・魚眼・360° の写真を、歪みの無い写真と姿勢に直す（`setup_project.py` が使う）。COLMAP の全レンズ形式に対応。OpenCV が要る |
+| `exr.py` | EXR（OpenEXR）の写真を直接読む。ほかの道具が自動で使う。`python -m pip install OpenImageIO` が要る。使い方と注意は [references/spirula.md](references/spirula.md) の「EXR の写真」 |
 | `project.py` | 座標変換（ply ↔ raw ↔ model）、写真のカメラを Blender 用に |
 | `up_drift.py` | 撮影経路に沿って、写真の縦の線から本当の鉛直を測り、SfM の傾きと反りを表にする（`measure`）。直した写し（COLMAP と `project.json`）と、直した点群を書く（`write`、`cloud`） |
 | `export_points.py` | SfM 点群（`sfm`）・フィルタした 3DGS（`3dgs`）・**Spirula Studio の密な点群**（`dense`。`cloud_slice.py` と `cloud_model.py` でそのまま使える）をモデル座標（m）で書き出す |

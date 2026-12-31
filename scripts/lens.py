@@ -103,11 +103,13 @@ def maps(cam, R, c, size):
     uv = np.where(ok[..., None], uv * [size[0] / cam["width"], size[1] / cam["height"]] - .5, -9.0).astype(np.float32); return uv[..., 0], uv[..., 1], ok
 
 def pinhole(cams, imgs, photo_path, sparse, out, workers=None):
-    """photos and COLMAP files of the pinhole version in <out>.  -> {image name: path} of all its photos, or None if nothing is distorted"""
+    """photos and COLMAP files of the pinhole version in <out> (OpenEXR photos stay OpenEXR, with all their brightness).  -> {image name: path} of all its photos, or None if nothing is distorted"""
     plans = {k: plan(c) for k, c in cams.items() if k in {i["camera_id"] for i in imgs.values()}}
     if not any(plans.values()): return None
     try: import cv2
     except ImportError: raise SystemExit("the photos have a distorted, fisheye or 360 degree lens: straightening them needs OpenCV (pip install opencv-python)")
+    import exr
+    raw = any(exr.is_exr(photo_path(n)) for n in imgs); raw and exr.need()
     sd, idir = os.path.join(out, "sparse", "0"), os.path.join(out, "images"); os.makedirs(sd, exist_ok=True); stamp = os.path.join(out, "lens.json")
     now = {str(k): [c["model"], c["width"], c["height"], list(c["params"])] for k, c in cams.items()}
     try: same = json.load(open(stamp, encoding="utf-8")) == now
@@ -134,21 +136,26 @@ def pinhole(cams, imgs, photo_path, sparse, out, workers=None):
                 lut[k, face, size] = maps(cams[k], R, c, size); order.append((k, face, size))
             return lut[k, face, size]
     def work(L):
-        a = cv2.imdecode(np.fromfile(L[0][4], np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)          # COLMAP does not turn photos by their EXIF either
+        hdr = exr.is_exr(L[0][4])
+        try: a, prim = exr.load(L[0][4]) if hdr else (exr.imread(L[0][4], turn=False), None)                         # COLMAP does not turn photos by their EXIF either
+        except ValueError as x: return "%s (%s)" % (L[0][4], x)
         if a is None: return L[0][4]
+        if hdr: a = np.clip(np.nan_to_num(a, nan=0.0, posinf=65504.0), 0, 65504) ** np.float32(1 / 2.2)                # like display values: no dark rings around lamps
         for k, face, R, c, src, dst in L:
             u, v, ok = table(k, face, R, c, a.shape[1::-1]); b = cv2.remap(a, u, v, cv2.INTER_CUBIC, borderMode=cv2.BORDER_WRAP if cams[k]["model"] == "EQUIRECTANGULAR" else cv2.BORDER_REPLICATE); b[~ok] = 0
-            os.makedirs(os.path.dirname(dst), exist_ok=True); e = os.path.splitext(dst)[1]; q, z = cv2.imencode(e, b, [cv2.IMWRITE_JPEG_QUALITY, 96] if e.lower() in (".jpg", ".jpeg") else [])
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if hdr: exr.save(dst + ".part.exr", np.maximum(b, 0) ** np.float32(2.2), prim); os.replace(dst + ".part.exr", dst); continue
+            e = os.path.splitext(dst)[1]; q, z = cv2.imencode(e, b, [cv2.IMWRITE_JPEG_QUALITY, 96] if e.lower() in (".jpg", ".jpeg") else [])
             with open(dst + ".part", "wb") as f: f.write(z.tobytes())
             os.replace(dst + ".part", dst)
     by = {}
     for j in jobs: by.setdefault(j[4], []).append(j)
     bad = []; print("straightening %d photos -> %d pictures in %s" % (len(by), len(jobs), idir), flush=True)
-    with ThreadPoolExecutor(workers or min(8, os.cpu_count() or 1)) as ex:
+    with ThreadPoolExecutor(workers or min(4 if raw else 8, os.cpu_count() or 1)) as ex:
         for i, r in enumerate(ex.map(work, by.values()), 1):
             if r: bad.append(r)
             if i % 200 == 0: print("  %d / %d" % (i, len(by)), flush=True)
-    if bad: print("  WARNING: %d photos cannot be read by OpenCV: %s" % (len(bad), ", ".join(bad[:3])))
+    if bad: print("  WARNING: %d photos cannot be read: %s" % (len(bad), ", ".join(bad[:3])))
     from spirula import quat
     with open(os.path.join(sd, "cameras.txt"), "w", encoding="utf-8") as f: f.writelines("%d PINHOLE %d %d %s\n" % (k, c["width"], c["height"], " ".join("%.12g" % v for v in c["params"])) for k, c in C.items())
     with open(os.path.join(sd, "images.txt"), "w", encoding="utf-8") as f: f.writelines("%d %s %s %d %s\n\n" % (i, " ".join("%.12g" % v for v in quat(R)), " ".join("%.12g" % v for v in t), k, n) for i, (R, t, k, n) in enumerate(I, 1))

@@ -33,6 +33,7 @@ This repository is a version of [AI Wide Area Modeling](https://github.com/Kotoh
 | SfM result in COLMAP format (`cameras` / `images` / `points3D`, plus the photos) | yes | poses, photos, points. Results from other SfM software work once exported to COLMAP format |
 | Python packages `scipy`, `opencv-python` | for some tools | captures with distorted, fisheye or 360° photos (`opencv-python`), dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
 | [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3DGS scene, making a dense cloud; without it the skill works from COLMAP and the photos alone |
+| Python package `OpenImageIO` | with EXR photos | reads OpenEXR photos directly, without converting them. `python -m pip install OpenImageIO` |
 | RoMa v2 weights (`romav2.0.1.pt`) | optional | making a dense cloud in Spirula Studio. Spirula does not include the file: get it yourself and check its licence |
 | Unreal Engine and its MCP | optional | porting to a game engine |
 
@@ -61,6 +62,18 @@ spirula dense "<dataset folder>" --preset balanced --checkpoint "<path of romav2
 ```
 
 The result goes to the `dense` folder of the dataset. The skill finds the newest one and moves it into the model frame (metres). If you solve the camera poses again, make the cloud again too.
+
+#### EXR photos
+
+OpenEXR photos are used as they are, without a conversion to JPEG. Install OpenImageIO for Python first:
+
+```bash
+python -m pip install OpenImageIO
+```
+
+- Colours are shown with the same calculation as in Spirula Studio, and follow the colour settings of the training run.
+- `--exposure <stops>` shows photos brighter that were developed dark; the setup suggests a number when they are. The files are not changed.
+- Distorted, fisheye and 360° photos are written as straight ones to `pinhole/`. From EXR photos these are EXR files too.
 
 ### With a COLMAP-format result only
 
@@ -100,7 +113,7 @@ Then ask Claude Code, for example:
 
 ## Tests
 
-`tests/` makes a small synthetic capture and checks the frames, the links between COLMAP and the photos, the lenses and the import of dense clouds (needs `opencv-python`, less than a minute).
+`tests/` makes a small synthetic capture and checks the frames, the links between COLMAP and the photos, the lenses and the import of dense clouds and EXR photos (needs `opencv-python`, and `OpenImageIO` for the EXR part, less than a minute).
 
 ```bash
 python tests/test_skill.py

@@ -5,7 +5,7 @@ import sys, os, argparse, numpy as np
 SK = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SK)
 from project import Project
-import colmap_io, views
+import colmap_io, views, exr
 from PIL import Image, ImageDraw
 
 ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("set"); ap.add_argument("point")
@@ -36,12 +36,12 @@ if sh and os.path.isdir(sh):
     od = os.path.join(sh, "views", a.set); os.makedirs(od, exist_ok=True)
     for c in cams:
         q = os.path.join(od, "photo_" + c["stem"] + ".jpg")
-        im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
+        im = exr.open_image(c["photo"], c.get("exr")).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
 print(views.write_set(P, a.set, cams))
 for c, k in zip(cams, pick): print("  %-34s az %5.1f d %5.1f loc %s" % (c["name"], k[3], k[1], np.round(c["loc"], 1).tolist()))
 if a.sheet:
     T = 480; cols = 4; rows = (len(cams) + cols - 1) // cols; S = Image.new("RGB", (cols * T, rows * T))
     for i, (c, k) in enumerate(zip(cams, pick)):
-        im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((T, T)); S.paste(im, ((i % cols) * T, (i // cols) * T))
+        im = exr.open_image(c["photo"], c.get("exr")).convert("RGB"); im.thumbnail((T, T)); S.paste(im, ((i % cols) * T, (i // cols) * T))
         ImageDraw.Draw(S).text(((i % cols) * T + 4, (i // cols) * T + 4), "%s az%.0f d%.0f" % (c["stem"][-26:], k[3], k[1]), fill=(255, 255, 0))
     S.save(a.sheet); print(a.sheet)
