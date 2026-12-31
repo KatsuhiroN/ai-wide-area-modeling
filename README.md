@@ -31,7 +31,6 @@ This repository is a version of [AI Wide Area Modeling](https://github.com/Kotoh
 | Blender and Blender MCP | yes | modelling and rendering |
 | Python 3 with `numpy` and `Pillow` | yes | analysis scripts |
 | SfM result in COLMAP format (`cameras` / `images` / `points3D`, plus the photos) | yes | poses, photos, points. Results from other SfM software work once exported to COLMAP format |
-| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | optional | converts a Metashape spherical SfM result into the COLMAP-format cubemap dataset this skill reads (`cameras.txt` / `images.txt` / `points3D.txt`, six face images) plus `dense.ply` |
 | Python packages `scipy`, `opencv-python` | for some tools | captures with distorted, fisheye or 360° photos (`opencv-python`), dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
 | PyTorch and an NVIDIA GPU | optional | own dense cloud from 360° photos (`pano_mvs.py`) |
 | [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3DGS scene; without it the skill works from COLMAP and the photos alone |
@@ -43,7 +42,7 @@ You need an SfM result in COLMAP format and its photos. 3DGS is optional.
 
 ### With Spirula Studio
 
-1. Load photos or a video into Spirula Studio and solve the camera poses (the result is a COLMAP-format `sparse/0`), or open a COLMAP-format result you already have
+1. Load photos or a video (360° cameras included) into Spirula Studio and solve the camera poses (the result is a COLMAP-format `sparse/0`), or open a COLMAP-format result you already have
 2. Train the splats. By default the run is written to `outputs/<name>` in the dataset folder
 3. In the 3D view, go to the place that matters most and press **Ctrl+1** (saves the view; it becomes the reference of the model frame)
 4. Tell Claude Code where the run folder (`outputs/<name>`) is. Give the whole folder, not only the `.ply`
@@ -53,16 +52,9 @@ The first step (`setup_project.py`) then does the following by itself:
 - **Finds the photos**: it reads the photo folder from `config.json` in the run and from `.spirula-dataset.json` in the dataset, and links the files, sub-folders included, to the COLMAP image names. When several files fit equally well it warns instead of guessing. If you moved the photos after training, pass their folder with `--images <folder>`.
 - **Corrects the lens**: distorted photos are written as straight ones to `pinhole/` in the working folder. Up to a 120° field of view a photo stays one picture; wider fisheye and 360° photos become up to six faces. The originals are not changed and the splats need no new training. The copies need disk space.
 
-### With a spherical result from Metashape
+### With a COLMAP-format result only
 
-The examples were prepared like this:
-
-1. Walk through the site with a 360° camera (for example a DJI OSMO360)
-2. Align the equirectangular images in Metashape and build the dense point cloud
-3. Use **[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)** to unfold the spherical result into six cubemap face images with COLMAP-format camera poses, and to write the dense cloud as `dense.ply`
-4. Give the resulting folder to this skill as its input (`SFM_DIR`)
-
-360 MCConverter is a tool made by Kotohibi, the author of the original skill (distributed on BOOTH; the page is in Japanese with an English switch). It is not needed when you already have a COLMAP-format result, even with 360° photos.
+The skill also works without trained splats. Tell Claude Code where the folder with `sparse/0` (`cameras` / `images` / `points3D`) and the photos is. Photos are linked and lenses corrected in the same way as above.
 
 ## Install
 
@@ -144,7 +136,7 @@ The Japanese editions are in [README.ja.md](README.ja.md#記事と作例).
 
 The skill describes how to use the following, but none of them is included. Get them separately and follow their terms.
 
-- [Blender](https://www.blender.org/), Metashape, [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html), [Spirula Studio](https://github.com/harry7557558/spirula-studio), [COLMAP](https://colmap.github.io/), Unreal Engine
+- [Blender](https://www.blender.org/), [Spirula Studio](https://github.com/harry7557558/spirula-studio), [COLMAP](https://colmap.github.io/), Unreal Engine
 - [Poly Haven](https://polyhaven.com/) textures, plant assets for Unreal Engine
 - [MPFB](https://static.makehumancommunity.org/mpfb.html), a Blender add-on whose base body and targets (CC0) the examples with people read
 - [GSI elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) (Geospatial Information Authority of Japan; attribution is required when you use them)
