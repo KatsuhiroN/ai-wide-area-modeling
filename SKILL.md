@@ -85,7 +85,7 @@ Blender のスクリプトは共有フォルダに置き、`exec(compile(open(p,
 
 ### 1. プロジェクトの設定
 ```
-python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/unit | --cam-height-m 1.6] [--up auto] [--splat <学習の結果フォルダ>] [--sfm <COLMAP>]
+python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/unit | --cam-height-m 1.6] [--up auto] [--splat <学習の結果フォルダ>] [--sfm <COLMAP>] [--images <写真のフォルダ>]
 ```
 - 結果フォルダの `config.json` から SfM フォルダと写真を、`scene_transform.json` から 3DGS と COLMAP の座標のずれ（`ply = s·R @ raw + t`）を読みます。3DGS が無ければ `--sfm` だけを渡します。
 - **写真は COLMAP と同じ場所に無くてもかまいません。** `config.json` の `image_dir` と、データセットの `.spirula-dataset.json` から場所を読み、サブフォルダも含めて COLMAP の画像名と対応付けます。出力の `photos: 6 of 6 found` の行で全部見つかったかを確かめます。写真を後から移したときだけ `--images <写真のフォルダ>` を付けます。同じ名前の写真が複数あって決められないときは、推測せずに警告します。

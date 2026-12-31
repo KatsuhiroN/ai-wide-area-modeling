@@ -6,12 +6,16 @@
 
 写真をテクスチャとして貼るのではなく、点群の断面で寸法を読み、数値（JSON）と生成スクリプトで形を作り、撮影写真と同じ視点のレンダリングで差分を直していきます。
 
+このリポジトリは、Kotohibi 氏の [AI Wide Area Modeling](https://github.com/Kotohibi/ai-wide-area-modeling) を [Spirula Studio](https://github.com/harry7557558/spirula-studio) 用に変えた版です。元の版は 3D Gaussian Splatting（3DGS）の参照に LichtFeld Studio を使います。この版は LichtFeld Studio には対応していません。
+
 ## できること
 
 - COLMAP 形式のカメラ姿勢・写真・点群から、メートル単位・Z 上のモデル座標系と縮尺を決める
+- Spirula Studio の学習結果のフォルダを渡すと、COLMAP・写真・3DGS の場所と座標のずれを自動で読む。写真が別の場所やサブフォルダにあっても、COLMAP の画像名と対応付ける
+- 歪みのあるレンズ・魚眼・360° の写真を、歪みの無い写真に自動で直す（COLMAP の全レンズ形式に対応）
 - 点群の平面・断面の画像（1 m 格子付き）で寸法を読む。細い物は写真 2 枚以上から三角測量する
 - パラメーター（JSON）と生成スクリプトを分けて、Blender MCP 経由で何度でも作り直す
-- 写真｜3DGS｜Blender を同じ視点で並べた比較、点群とモデルの 3D 距離、縮尺の照合
+- 写真｜3DGS｜Blender を同じ視点で並べた比較（3DGS は、学習写真の視点のほか、Spirula Studio で保存した視点や任意の視点からも描ける）、点群とモデルの 3D 距離、縮尺の照合
 - 仕上げの往復: 撮影写真と同じ姿勢・画角で最終レンダーを描き、差分を原因まで掘って直す
 - できたモデルを Unreal Engine に移す（任意）
 - できたモデルを Three.js のページにしてブラウザで見せる（任意）
@@ -27,13 +31,29 @@
 | Blender と Blender MCP | 必須 | モデリング・レンダリング |
 | Python 3 と `numpy`・`Pillow` | 必須 | 解析スクリプト |
 | COLMAP 形式の SfM 結果（`cameras` / `images` / `points3D`、写真） | 必須 | カメラ姿勢・写真・点群。他の SfM ソフトの結果も、COLMAP 形式に書き出せば使えます |
-| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | Metashape の全天球の結果を使うとき | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
-| Python の `scipy`・`opencv-python` | 一部の道具で必要 | 歪み・魚眼・360° の写真の補正、密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
+| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | 任意 | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
+| Python の `scipy`・`opencv-python` | 一部の道具で必要 | 歪みのあるレンズ・魚眼・360° の写真を使うとき（`opencv-python`）、密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
 | PyTorch と NVIDIA の GPU | 任意 | 360° の写真から密な点群を作るとき（`pano_mvs.py`） |
-| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 以降 | 任意 | 3D Gaussian Splatting を参照するとき |
+| [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 以降 | 任意 | 3DGS を参照するとき。無くても、COLMAP と写真だけで使えます |
 | Unreal Engine と、その MCP | 任意 | ゲームエンジンへ移すとき |
 
-## 入力データの作り方（360°カメラの場合）
+## 入力データの作り方
+
+必要なのは、COLMAP 形式の SfM 結果と写真です。3DGS は任意です。
+
+### Spirula Studio を使う場合
+
+1. 写真か動画を Spirula Studio に読み込み、カメラ姿勢を求める（結果は COLMAP 形式の `sparse/0` に入る）。すでにある COLMAP 形式の結果を開いてもよい
+2. 3DGS を学習する。結果は、既定ではデータセットの `outputs/<名前>` に入る
+3. 3D ビューで、いちばん見てほしい場所を開いて **Ctrl+1** を押す（視点の保存。モデル座標系の基準になる）
+4. 学習結果のフォルダ（`outputs/<名前>`）の場所を Claude Code に伝える。`.ply` だけを取り出さず、フォルダごと渡す
+
+最初の設定（`setup_project.py`）が、次のことを自動で行います。
+
+- **写真を探す**: 結果フォルダの `config.json` と、データセットの `.spirula-dataset.json` から写真フォルダを読み、サブフォルダも含めて COLMAP の画像名と対応付けます。候補が複数あって決められない写真は、推測せずに警告します。学習の後で写真を移したときは、`--images <写真のフォルダ>` で場所を渡します。
+- **レンズを補正する**: 歪みのある写真は、作業フォルダの `pinhole/` に歪みの無い写真として書き出します。画角 120° までは 1 枚のまま、それより広い魚眼と 360° は最大 6 面に分けます。元の写真は変わらず、3DGS の学習し直しも要りません。写真を複製する分の空き容量が要ります。
+
+### Metashape の全天球の結果を使う場合
 
 参考事例は、次の流れで入力データを作っています。
 
@@ -42,7 +62,7 @@
 3. **[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)** で、全天球の結果を cubemap 6 面の写真と COLMAP 形式のカメラ姿勢に展開し、高密度点群を `dense.ply` として書き出す
 4. できたフォルダを、このスキルの入力（`SFM_DIR`）にする
 
-360 MCConverter は、このスキルの作者が作っているツールです（BOOTH で配布）。Metashape の全天球の結果を使うときに必要です。360°（`EQUIRECTANGULAR`）・魚眼・歪みのあるレンズの COLMAP 形式の結果（Spirula Studio がそのまま学習できる物）があるなら、変換は要りません。`setup_project.py` が写真を自動で直します（`opencv-python` が必要）。
+360 MCConverter は、元のスキルの作者（Kotohibi 氏）が作っているツールです（BOOTH で配布）。COLMAP 形式の結果がすでにある場合は、360° の写真でも要りません。
 
 ## 入れ方
 
@@ -52,9 +72,17 @@
 git clone https://github.com/KatsuhiroN/ai-wide-area-modeling.git ~/.claude/skills/ai-wide-area-modeling
 ```
 
+3DGS を使う場合は、Spirula Studio の実行ファイルの場所を環境変数 `SPIRULA_EXE` に入れます。Windows の例（場所は自分の環境に合わせ、設定した後に Claude Code を開き直します）:
+
+```powershell
+setx SPIRULA_EXE "C:\path\to\spirula.exe"
+```
+
 Claude Code で、たとえば次のように頼むと使われます。
 
+- 「この Spirula の学習結果から、Blender でモデルを起こして」
 - 「この COLMAP の結果と点群から、Blender でモデルを起こして」
+- 「Spirula で保存した視点から、Blender で作って」
 - 「写真と同じ視点でレンダリングして、ずれを直して」
 - 「点群とモデルの縮尺を、上面と側面で比べて」
 
@@ -64,7 +92,8 @@ Claude Code で、たとえば次のように頼むと使われます。
 |---|---|
 | `SKILL.md` | 手順の本体（エージェントが最初に読む） |
 | `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、動画と人物の作り方、Spirula Studio / Unreal / Three.js の注意 |
-| `scripts/` | 汎用の道具（座標系の設定、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、密な点群とその断面、動画の描画と点検、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
+| `scripts/` | 汎用の道具（座標系の設定、写真と COLMAP の対応付け、レンズの補正、Spirula Studio での 3DGS の描画、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、密な点群とその断面、動画の描画と点検、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
+| `tests/` | 合成データによる自動テスト |
 | `recipes/` | シーンの種類ごとのレシピと実例の設定値（高架と街路、寺社の門と境内、ダムと洪水吐、木造校舎: 廃墟と復元・Three.js のページ付き、日本の伝統的な木造住宅）と、部材・植物・像・動画のコードの例 |
 
 ## テスト
@@ -79,14 +108,15 @@ python tests/test_skill.py
 
 ## 環境変数
 
-レシピのスクリプトは、案件ごとの場所を環境変数で受け取ります。
+案件ごとの場所と、使うプログラムの場所を環境変数で受け取ります。
 
 | 変数 | 意味 |
 |---|---|
 | `BLENDER_SHARED` | Blender とエージェントの双方から見える共有フォルダ |
-| `SFM_DIR` | COLMAP 形式の SfM フォルダ |
+| `SFM_DIR` | COLMAP 形式の SfM フォルダ（写真は `images/`）。レンズを補正した案件では、作業フォルダの中の `pinhole` を指定 |
 | `PROJECT_DIR` | 案件の作業フォルダ |
 | `SPIRULA_EXE` | Spirula Studio の実行ファイル（`spirula.exe`）の場所（3DGS を使う場合のみ） |
+| `SPIRULA_GPU` | Spirula Studio で描くときに使う GPU の番号（GPU が複数ある場合のみ） |
 | `AWAM_SCRIPTS` | このスキルの `scripts/` の場所（スクリプトを `exec` で実行する場合のみ必要） |
 
 ## 記事と作例
@@ -105,7 +135,10 @@ python tests/test_skill.py
 - `recipes/` のスクリプトは実例の案件で使った物で、案件固有の定数を含みます。流用するときは値を書き換えてください。
 - 縮尺の手掛かりの表（`references/knowledge.md`）は日本での目安です。海外の現場では現地の規格で確かめてください。
 - このリポジトリに、撮影データ・3D モデル・素材は含まれていません。
-- 文書とスクリプト内の説明は、主に日本語です。
+- 3DGS の参照は、Spirula Studio をコマンド（`spirula render`、`spirula export`）で呼んで行います。Spirula の画面は開いていなくてもかまいません。今開いている画面の視点は直接読めないので、使いたい視点は Ctrl+1〜5 で保存してください。
+- レンズの補正では、写真だけを直し、マスク画像は直しません。
+- 自動テストは Linux で合格を確認しています。Windows と、実際の撮影データでの確認はこれからです。
+- 文書は主に日本語、スクリプト内の説明は主に英語です。
 
 ## 他の道具・素材について
 
