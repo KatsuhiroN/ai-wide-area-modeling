@@ -55,7 +55,9 @@ class Dense(Case):
         with open(os.path.join(D, "mesh.ply"), "wb") as f: f.write(b"ply\nformat binary_little_endian 1.0\nelement vertex 9\nproperty float x\nelement face 3\nproperty list uchar int vertex_indices\nend_header\n" + bytes(200))
         for i, f in enumerate(("2026-12-01_fast.ply", "2026-12-30_balanced.ply", ".work/run/roma.ply", "mesh.ply")): os.utime(os.path.join(D, f), (1e9 + i, 1e9 + i))
         return P
-    def cloud(self, P): from cloud_slice import Cloud; return Cloud(os.path.join(P.dir, "dense"))
+    def cloud(self, P):
+        """in memory: Cloud keeps its files open, and Windows does not let the next export replace open files"""
+        from cloud_slice import Cloud; c = Cloud(os.path.join(P.dir, "dense")); c.X, c.C = np.array(c.X), np.array(c.C); return c
     def test_measured(self):
         P = self.scene(); o = tool("export_points.py", self.pj, "dense"); self.assertIn("2026-12-30_balanced.ply", o); self.assertNotIn("WARNING", o); c = self.cloud(P); self.assertEqual(len(c.X), 120000); T = P.to_model(synth.raw(self.X))
         np.testing.assert_allclose(np.sort(c.X, 0), np.sort(T, 0), atol=1e-3); w = c.box((-3, 12.5, .5), (3, 13.5, 2.5)); self.assertGreater(len(w[0]), 1000); self.assertTrue((w[1] == [200, 30, 30]).all()); self.assertAlmostEqual(np.median(w[0][:, 1]), 13, delta=.03)
