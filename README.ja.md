@@ -27,8 +27,8 @@
 | Blender と Blender MCP | 必須 | モデリング・レンダリング |
 | Python 3 と `numpy`・`Pillow` | 必須 | 解析スクリプト |
 | COLMAP 形式の SfM 結果（`cameras` / `images` / `points3D`、写真） | 必須 | カメラ姿勢・写真・点群。他の SfM ソフトの結果も、COLMAP 形式に書き出せば使えます |
-| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | 360°カメラで撮る場合は必須 | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
-| Python の `scipy`・`opencv-python` | 一部の道具で必要 | 密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
+| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | Metashape の全天球の結果を使うとき | Metashape の全天球 SfM 結果を、このスキルが読む COLMAP 形式の cubemap データセット（`cameras.txt` / `images.txt` / `points3D.txt`、6 面の写真）と `dense.ply` に変換 |
+| Python の `scipy`・`opencv-python` | 一部の道具で必要 | 歪み・魚眼・360° の写真の補正、密な点群の断面、傾きの検査、動画、スプラットの掃除。必要な物は、たいてい各スクリプトの先頭に書いてあります。像の例には `scikit-image` も要ります |
 | PyTorch と NVIDIA の GPU | 任意 | 360° の写真から密な点群を作るとき（`pano_mvs.py`） |
 | [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 以降 | 任意 | 3D Gaussian Splatting を参照するとき |
 | Unreal Engine と、その MCP | 任意 | ゲームエンジンへ移すとき |
@@ -42,14 +42,14 @@
 3. **[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)** で、全天球の結果を cubemap 6 面の写真と COLMAP 形式のカメラ姿勢に展開し、高密度点群を `dense.ply` として書き出す
 4. できたフォルダを、このスキルの入力（`SFM_DIR`）にする
 
-360 MCConverter は、このスキルの作者が作っているツールです（BOOTH で配布）。このスキルは cubemap 6 面に展開した写真を読むので、360°カメラで撮る場合はこの変換が必要です。
+360 MCConverter は、このスキルの作者が作っているツールです（BOOTH で配布）。Metashape の全天球の結果を使うときに必要です。360°（`EQUIRECTANGULAR`）・魚眼・歪みのあるレンズの COLMAP 形式の結果（Spirula Studio がそのまま学習できる物）があるなら、変換は要りません。`setup_project.py` が写真を自動で直します（`opencv-python` が必要）。
 
 ## 入れ方
 
 このフォルダを、スキルのフォルダに `ai-wide-area-modeling` という名前で置きます。
 
 ```bash
-git clone https://github.com/Kotohibi/ai-wide-area-modeling.git ~/.claude/skills/ai-wide-area-modeling
+git clone https://github.com/KatsuhiroN/ai-wide-area-modeling.git ~/.claude/skills/ai-wide-area-modeling
 ```
 
 Claude Code で、たとえば次のように頼むと使われます。
@@ -66,6 +66,16 @@ Claude Code で、たとえば次のように頼むと使われます。
 | `references/` | データごとの信頼度、失敗の典型、縮尺の手掛かり、確認のやり方、動画と人物の作り方、Spirula Studio / Unreal / Three.js の注意 |
 | `scripts/` | 汎用の道具（座標系の設定、点群の書き出しと作図、写真の選択、三角測量、比較シート、Blender / Unreal 用スクリプト、密な点群とその断面、動画の描画と点検、Three.js のシェーダー確認ページと夜空（星・月・惑星）のモジュール） |
 | `recipes/` | シーンの種類ごとのレシピと実例の設定値（高架と街路、寺社の門と境内、ダムと洪水吐、木造校舎: 廃墟と復元・Three.js のページ付き、日本の伝統的な木造住宅）と、部材・植物・像・動画のコードの例 |
+
+## テスト
+
+`tests/` は、小さな合成データを作り、座標系、COLMAP と写真の対応付け、レンズの補正を検査します（`opencv-python` が必要。1 分以内）。
+
+```bash
+python tests/test_skill.py
+```
+
+環境変数 `SPIRULA_EXE` に実行ファイルを指定すると、本物の Spirula Studio で 3DGS を描き、写真と位置が合うかも検査します。
 
 ## 環境変数
 

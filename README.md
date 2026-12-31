@@ -27,8 +27,8 @@ It does not paste photos on as textures. The agent reads dimensions from point-c
 | Blender and Blender MCP | yes | modelling and rendering |
 | Python 3 with `numpy` and `Pillow` | yes | analysis scripts |
 | SfM result in COLMAP format (`cameras` / `images` / `points3D`, plus the photos) | yes | poses, photos, points. Results from other SfM software work once exported to COLMAP format |
-| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | required for 360° cameras | converts a Metashape spherical SfM result into the COLMAP-format cubemap dataset this skill reads (`cameras.txt` / `images.txt` / `points3D.txt`, six face images) plus `dense.ply` |
-| Python packages `scipy`, `opencv-python` | for some tools | dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
+| [360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html) | for Metashape spherical results | converts a Metashape spherical SfM result into the COLMAP-format cubemap dataset this skill reads (`cameras.txt` / `images.txt` / `points3D.txt`, six face images) plus `dense.ply` |
+| Python packages `scipy`, `opencv-python` | for some tools | straightening of distorted, fisheye and 360° photos, dense-cloud sections, tilt check, films, cleaning of splats. Most scripts name what they need at the top. The statue examples also need `scikit-image` |
 | PyTorch and an NVIDIA GPU | optional | own dense cloud from 360° photos (`pano_mvs.py`) |
 | [Spirula Studio](https://github.com/harry7557558/spirula-studio) v2026.12.15 or later | optional | referring to a 3D Gaussian Splatting scene |
 | Unreal Engine and its MCP | optional | porting to a game engine |
@@ -42,14 +42,14 @@ The examples were prepared like this:
 3. Use **[360 MCConverter](https://kotohibi.f5.si/360/mcconverter.html)** to unfold the spherical result into six cubemap face images with COLMAP-format camera poses, and to write the dense cloud as `dense.ply`
 4. Give the resulting folder to this skill as its input (`SFM_DIR`)
 
-360 MCConverter is a tool made by the author of this skill (distributed on BOOTH; the page is in Japanese with an English switch). The skill reads photos unfolded into six cubemap faces, so this conversion is required when you shoot with a 360° camera.
+360 MCConverter is a tool made by the author of this skill (distributed on BOOTH; the page is in Japanese with an English switch). It is needed for a spherical result from Metashape. If you already have a COLMAP-format result with 360° (`EQUIRECTANGULAR`), fisheye or distorted photos, as Spirula Studio can train on, no conversion is needed: `setup_project.py` straightens the photos by itself (needs `opencv-python`).
 
 ## Install
 
 Put this folder in your skills folder under the name `ai-wide-area-modeling`.
 
 ```bash
-git clone https://github.com/Kotohibi/ai-wide-area-modeling.git ~/.claude/skills/ai-wide-area-modeling
+git clone https://github.com/KatsuhiroN/ai-wide-area-modeling.git ~/.claude/skills/ai-wide-area-modeling
 ```
 
 Then ask Claude Code, for example:
@@ -66,6 +66,16 @@ Then ask Claude Code, for example:
 | `references/` | how far to trust each kind of data, typical failures, scale clues, verification methods, films, people, notes on Spirula Studio, Unreal and Three.js |
 | `scripts/` | general tools (frame setup, point export and plots, photo selection, triangulation, comparison sheets, Blender / Unreal scripts, dense clouds and their sections, rendering and checking of films, a shader check page and a night-sky module (stars, Moon, planets) for Three.js) |
 | `recipes/` | recipes and example settings per scene type (elevated road and street, temple gate and grounds, dam and spillway, wooden school: ruin and restoration with a Three.js page, traditional Japanese house), with example code for building parts, plants, statues and films |
+
+## Tests
+
+`tests/` makes a small synthetic capture and checks the frames, the links between COLMAP and the photos, and the lenses (needs `opencv-python`, less than a minute).
+
+```bash
+python tests/test_skill.py
+```
+
+With the environment variable `SPIRULA_EXE` set to the program, the splats are also drawn with the real Spirula Studio and compared with the photos.
 
 ## Environment variables
 

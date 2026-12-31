@@ -45,20 +45,20 @@ def pano(job):
 # ---- 2. depth maps
 def shared(rig, folder):
     """number of SfM points that every pair of frames has in common"""
-    import re, struct, colmap_io; from pano_cam import PATTERN; d = colmap_io.find_sparse(folder); T = []; f = os.path.join(d, "points3D.bin")
+    import struct, colmap_io; d = colmap_io.find_sparse(folder); T = []; f = os.path.join(d, "points3D.bin")
     if os.path.exists(f):
         b = open(f, "rb").read(); p = 8
         for _ in range(struct.unpack_from("<Q", b)[0]): L = struct.unpack_from("<Q", b, p + 43)[0]; T.append(np.frombuffer(b, "<i4", 2 * L, p + 51)[::2]); p += 51 + 8 * L
     else: T = [np.array(l.split()[8::2], np.int64) for l in open(os.path.join(d, "points3D.txt"), encoding="utf-8") if l[0] != "#" and l.strip()]
     if not T or max(map(len, T)) < 2: sys.exit("points3D in %s has no tracks: give the original COLMAP result" % d)
-    pat = re.compile(rig.P.cfg.get("rig", {}).get("pattern", PATTERN)); at = {k: i for i, k in enumerate(rig.keys)}; ims = {}
+    at = {k: i for i, k in enumerate(rig.keys)}; ims = {}
     if os.path.exists(os.path.join(d, "images.bin")): ims = {v["id"]: n for n, v in colmap_io._read_images_bin(os.path.join(d, "images.bin")).items()}
     else:
         with open(os.path.join(d, "images.txt"), encoding="utf-8") as g:                           # every second line holds the 2D points (hundreds of MB)
             g = (l for l in g if l[0] != "#")
             for l in g: a = l.split(None, 9); ims[int(a[0])] = a[9].strip(); next(g, None)
     lut = np.full(max(ims) + 1, -1)
-    for i, n in ims.items(): q = os.path.splitext(os.path.basename(n))[0]; m = pat.search(q) or pat.search(q + "_front"); k = m.group("frame") if m else q; lut[i] = at.get(str(int(k)) if k.isdigit() else k, -1)                  # the original run may hold the panoramas themselves: names without a face
+    for i, n in ims.items(): s, e = os.path.splitext(n); lut[i] = at.get(rig.key(n)[0], at.get(rig.key(s + "_front" + e)[0], -1))                  # the original run may hold the panoramas themselves: names without a face
     print("%d of %d images of the original run belong to a frame" % ((lut >= 0).sum(), len(ims)), flush=True)
     L = np.array([len(t) for t in T]); n = len(rig.keys); fr = lut[np.concatenate(T)]; pt = np.repeat(np.arange(len(T)), L); m = fr >= 0; key = np.unique(pt[m] * n + fr[m]); pt, fr = key // n, key % n; V = np.zeros((n, n), np.int32); d = 1
     while (q := pt[d:] == pt[:-d]).any(): np.add.at(V, (fr[:-d][q], fr[d:][q]), 1); d += 1

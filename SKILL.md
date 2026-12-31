@@ -16,7 +16,9 @@ Python は numpy と Pillow を使います（環境の落とし穴は knowledge
 |---|---|
 | `spirula.py` | Spirula Studio の学習結果を読み、指定したカメラで 3DGS を描く（`check` で確認、`views` で保存した視点、`photos` で写真と同じ視点、`export` で普通の .ply に変換） |
 | `colmap_io.py` | COLMAP（txt / bin / ply）の読み込み、投影、画素からの光線 |
-| `setup_project.py` | `project.json` を作る: 3DGS と COLMAP の対応、上方向、モデル座標系、スケール |
+| `setup_project.py` | `project.json` を作る: 3DGS と COLMAP の対応、写真との対応付け、レンズの歪みの補正、上方向、モデル座標系、スケール |
+| `photos.py` | COLMAP の画像名と写真のファイルを対応付ける（`setup_project.py` が使う）。単体では対応の点検と、写真を移した後の付け直し（`--images`） |
+| `lens.py` | 歪みのあるレンズ・魚眼・360° の写真を、歪みの無い写真と姿勢に直す（`setup_project.py` が使う）。COLMAP の全レンズ形式に対応。OpenCV が要る |
 | `project.py` | 座標変換（ply ↔ raw ↔ model）、写真のカメラを Blender 用に |
 | `up_drift.py` | 撮影経路に沿って、写真の縦の線から本当の鉛直を測り、SfM の傾きと反りを表にする（`measure`）。直した写し（COLMAP と `project.json`）と、直した点群を書く（`write`、`cloud`） |
 | `export_points.py` | SfM 点群・フィルタした 3DGS をモデル座標（m）で書き出す |
@@ -86,6 +88,8 @@ Blender のスクリプトは共有フォルダに置き、`exec(compile(open(p,
 python setup_project.py <project_dir> --shared <共有フォルダ> [--scale m/unit | --cam-height-m 1.6] [--up auto] [--splat <学習の結果フォルダ>] [--sfm <COLMAP>]
 ```
 - 結果フォルダの `config.json` から SfM フォルダと写真を、`scene_transform.json` から 3DGS と COLMAP の座標のずれ（`ply = s·R @ raw + t`）を読みます。3DGS が無ければ `--sfm` だけを渡します。
+- **写真は COLMAP と同じ場所に無くてもかまいません。** `config.json` の `image_dir` と、データセットの `.spirula-dataset.json` から場所を読み、サブフォルダも含めて COLMAP の画像名と対応付けます。出力の `photos: 6 of 6 found` の行で全部見つかったかを確かめます。写真を後から移したときだけ `--images <写真のフォルダ>` を付けます。同じ名前の写真が複数あって決められないときは、推測せずに警告します。
+- **歪みのあるレンズ・魚眼・360° の写真は、自動で歪みの無い写真に直します**（`<project_dir>/pinhole/`）。画角 120° までは同じ名前の 1 枚、それより広いと `_front`・`_right`・`_back`・`_left`・`_top`・`_bottom` の面に分けます。以降の道具はすべて直した写真を使います。
 - **3DGS と COLMAP の点が同じ場所・同じ大きさかを検査します。** 警告が出たら、別のデータセットの結果か、編集で動かしたモデルなので、先へ進まずに調べます。
 - 上方向は、カメラの上方向の平均を事前値とし、カメラより下の点の平面（床・地面・台）で補正します。結果を確認します: 地面の傾き、カメラ高（単位）、モデル座標でのカメラの範囲。
 - **数十 m 以上を歩いた撮影なら、ここで `python up_drift.py P.json measure` をかけます。** 長い SfM は弓なりに反るので、上方向 1 つでは端のほうが傾きます。全体の傾きが 0.2°、反りが 0.3° を超えたら、`write` で直した写しを作り、以降はその `project.json` を使います。

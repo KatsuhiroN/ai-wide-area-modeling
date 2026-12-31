@@ -177,13 +177,15 @@ def main():
         print("saved views  %s: %d" % (s.views_file, len(V)))
         for v in V: print("  %d %-20s eye %s  fov %.0f deg across" % (v["slot"], v["name"], v["eye"].round(3).tolist(), v["fov_h"]))
         return
-    import colmap_io as ci
+    import colmap_io as ci; from lens import is_pinhole; from photos import flat
     if len(a.args) < 2: ap.error("photos needs <out_dir> and image names")
     cams, imgs, _ = ci.read_model(a.sfm or s.sfm or sys.exit("give --sfm"), with_points=False); poses, files = [], []
     for n in a.args[1:]:
         if n not in imgs: print("unknown image", n); continue
-        im = imgs[n]; c = cams[im["camera_id"]]; r, d, f = ci.cam_axes(im)
-        poses.append(scaled(s.to_ply(ci.cam_center(im)), s.R @ np.stack([r, -d, -f], 1), c["width"], c["height"], a.width, *ci.intrinsics(c))); files.append(os.path.join(a.args[0], "gs_" + os.path.splitext(n)[0] + ".png"))
+        im = imgs[n]; c = cams[im["camera_id"]]
+        if not is_pinhole(c): sys.exit("%s has a %s lens: make a project (setup_project.py straightens the photos) and use views.py select / splat" % (n, c["model"]))
+        r, d, f = ci.cam_axes(im)
+        poses.append(scaled(s.to_ply(ci.cam_center(im)), s.R @ np.stack([r, -d, -f], 1), c["width"], c["height"], a.width, *ci.intrinsics(c))); files.append(os.path.join(a.args[0], "gs_" + flat(n) + ".png"))
     if poses: render_poses(s.ply, poses, files, a.exe)
     print("%d pictures -> %s" % (len(files), a.args[0]))
 

@@ -15,6 +15,7 @@ Frames
     P.photo_path("frame_0012.png")
 """
 import os, json, numpy as np
+from photos import flat
 
 class Project:
     def __init__(self, path):
@@ -55,7 +56,9 @@ class Project:
     def points_raw(self):
         import colmap_io
         return colmap_io.read_points(self.cfg["sparse_dir"])
-    def photo_path(self, name): return os.path.join(self.cfg["images_dir"], name)
+    def photo_path(self, name):
+        """file of a COLMAP image; setup_project.py linked them (photos.py), also across folders"""
+        return self.cfg.get("photo_files", {}).get(name) or os.path.join(self.cfg["images_dir"], name)
     def names(self): return sorted(self.imgs)
 
     def camera(self, name):
@@ -66,7 +69,7 @@ class Project:
         r, d, f = colmap_io.cam_axes(im)
         rot = np.stack([self.dir_to_model(r), -self.dir_to_model(d), -self.dir_to_model(f)], axis=1)
         fx, fy, cx, cy = colmap_io.intrinsics(cam)
-        return dict(name=name, loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
+        return dict(name=name, stem=flat(name), loc=self.to_model(colmap_io.cam_center(im)).tolist(), rot=rot.tolist(),
                     fx=fx, fy=fy, cx=cx, cy=cy, w=cam["width"], h=cam["height"], photo=self.photo_path(name))
 
     def all_centers(self):

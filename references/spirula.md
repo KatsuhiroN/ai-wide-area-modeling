@@ -16,6 +16,16 @@
 | ユーザーに場所を見せる | `views.py P.json show <set>` が書くカメラプロジェクトを、Spirula の画面にドロップしてもらう |
 | 3DGS の動画 | `splat_path.py`（下） |
 
+## 写真の場所
+写真のフォルダは次の順に探します（`photos.py`）。COLMAP の画像名（`cam0/0001.jpg` など）は、このフォルダからの相対パスです。
+1. `--images` で渡したフォルダ（渡したときはここだけ）
+2. 学習の結果フォルダの `config.json` の `image_dir`（データセットの中の名前か、別の場所の絶対パス・相対パス）
+3. データセットの `.spirula-dataset.json` の `folders.image_dir`（Spirula でデータセットを作ったとき）
+4. 同じデータセットのほかの学習の `config.json`
+5. データセットの `images`、データセットのフォルダそのもの
+
+名前どおりの場所に無い写真は、これらのフォルダの下を探し、末尾から見てパスがいちばん合う物に対応付けます（後からサブフォルダに分けた、拡張子や大文字小文字が違う、など）。候補が並んだときと、フォルダ名が食い違うときは対応付けず、警告します。結果は `project.json` の `images_dir` と `photo_files` に入ります。比較画像の名前は、フォルダの区切りを `__` にします（`gs_cam0__0001.png`）。
+
 ## 座標系
 - **`.ply` の座標は、COLMAP の座標（raw）と同じとは限りません。** 原点から遠いシーンは学習の前に中心へずらされ（`scene_center`）、`relative_scale` を付けた学習では大きさも変わります。結果フォルダの `scene_transform.json` に `ply = scale · R @ raw + t` があり、`setup_project.py` が `project.json` の `splat.ply_from_raw` に写します。`.ply` だけを別の場所へ移すと、この情報が失われます。**`.ply` ではなく結果フォルダを渡します。**
 - `--export-y-up true` で保存した `.ply` は軸が回っています（ヘッダーに `supersplat_y_up`）。Spirula は自分で戻して読みますが、ほかのソフトは戻しません。
@@ -37,6 +47,7 @@ python splat_path.py P.json render cam.json <フォルダ>        # 0001.jpg …
 ```
 
 ## 注意点
-- **Spirula は魚眼・360° の写真をそのまま学習できますが、このスキルの道具は歪みの無い写真を前提にします。** 歪みのある COLMAP を渡すと `setup_project.py` が警告します。360° は cubemap、歪みのあるレンズは COLMAP の `image_undistorter` で直した写真を使います。
+- **Spirula は魚眼・360° の写真をそのまま学習できますが、このスキルの道具と Blender のカメラは歪みの無い写真を前提にします。** `setup_project.py` が、歪みのある写真を自動で直します（`lens.py`）。3DGS と COLMAP の座標は変わらないので、学習し直す必要はありません。広角の写真は面に分かれ、枚数と容量が増えます（360° は 1 枚が 6 枚になる）。`spirula.py photos` は直す前の COLMAP を読むので、歪みのある写真では使えません。`views.py select` → `splat` を使います。
+- マスク画像は直しません。`pano_mvs.py` にマスクを渡すときは、面に分けた後の写真に合わせて作ります。
 - Spirula の画面で学習中・表示中のときは、同じ GPU のメモリーを取り合います。
 - 地上撮影の 3DGS は、上空や撮影経路から離れた視点では崩れて見えます。撮影位置に近い地上視点を使います。

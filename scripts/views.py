@@ -7,7 +7,7 @@ usage: python views.py <project.json> <command> ...
       in the model frame. --near picks photos that SEE the model point (in front, inside the image, nearest first,
       spread over viewing directions) - the usual way to check one object from several sides.
   splat <set>          Render the 3DGS from exactly the cameras of the set (`spirula render`, no window)
-                       -> views\<set>\gs_<stem>.png, same pose and FOV as the photo.
+                       -> views\<set>\gs_<stem>.png, same pose and FOV as the photo (<stem>: the image name without extension, "cam0/0001.jpg" -> cam0__0001).
   saved [<set>] [--slot N]   A view the user saved in Spirula Studio (Ctrl+1 .. Ctrl+5; default the newest) -> model-frame camera
                        "view_NN" and its 3DGS picture, appended to the set (default set "user_view").
   look ex,ey,ez tx,ty,tz [<set>] [--fov 60]   3DGS from model-frame eye to target (metres, Z up), appended to the set (default "look").
@@ -18,6 +18,7 @@ usage: python views.py <project.json> <command> ...
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+from photos import flat
 
 def vec(s): return np.array([float(v) for v in s.split(",")])
 
@@ -62,7 +63,7 @@ def need_splat(P): return P.splat if P.splat.get("ply") else sys.exit("no splats
 def render(P, name, cams, width):
     """3DGS pictures views/<set>/gs_<stem>.png"""
     from spirula import render_cams
-    need_splat(P); files = [os.path.join(P.dir, "views", name, "gs_" + os.path.splitext(c["name"])[0] + ".png") for c in cams]
+    need_splat(P); files = [os.path.join(P.dir, "views", name, "gs_" + flat(c["name"]) + ".png") for c in cams]
     render_cams(P, cams, files, width); return files
 
 def add(P, name, c):
@@ -97,7 +98,7 @@ def main():
             from PIL import Image
             od = os.path.join(sh, "views", a.set); os.makedirs(od, exist_ok=True)
             for c in cams:
-                q = os.path.join(od, "photo_" + os.path.splitext(c["name"])[0] + ".jpg")
+                q = os.path.join(od, "photo_" + flat(c["name"]) + ".jpg")
                 im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
         print(write_set(P, a.set, cams)); [print(" ", c["name"], np.round(c["loc"], 2).tolist()) for c in cams]
     elif cmd == "splat":

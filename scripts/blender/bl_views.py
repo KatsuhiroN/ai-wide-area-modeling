@@ -28,6 +28,8 @@ if cfg.get("names"): cams = [c for c in cams if c["name"] in cfg["names"]]
 W = int(cfg.get("width", 640)); mode = cfg.get("mode", "render")
 sc = bpy.context.scene
 
+def flat(c): return c.get("stem") or os.path.splitext(c["name"])[0].replace("\\", "/").replace("/", "__")          # "cam0/0001.jpg" -> cam0__0001, as in photos.py
+
 def fit_camera(cd, c):
     w, h = c["w"], c["h"]; m = max(w, h)
     cd.sensor_width = cd.sensor_height = 36.0; cd.clip_start = 0.05; cd.clip_end = 5000
@@ -47,7 +49,7 @@ if mode == "create":
     col = bpy.data.collections.get("RefViews") or bpy.data.collections.new("RefViews")
     if col.name not in sc.collection.children: sc.collection.children.link(col)
     for c in cams:
-        stem = os.path.splitext(c["name"])[0]; nm = "View_" + stem[-56:]          # Blender names max 63 chars
+        stem = flat(c); nm = "View_" + stem[-56:]          # Blender names max 63 chars
         cd = bpy.data.cameras.get(nm) or bpy.data.cameras.new(nm); fit_camera(cd, c)
         ob = bpy.data.objects.get(nm) or bpy.data.objects.new(nm, cd)
         if ob.name not in col.objects: col.objects.link(ob)
@@ -80,7 +82,7 @@ else:
         for c in cams:
             rx, ry = fit_camera(cd, c); ob.matrix_world = pose(c)
             sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = rx, ry, 100
-            sc.render.filepath = os.path.join(od, "bl_" + os.path.splitext(c["name"])[0] + ".png")
+            sc.render.filepath = os.path.join(od, "bl_" + flat(c) + ".png")
             bpy.ops.render.render(write_still=True); done.append(c["name"])
     finally:
         for m, c_ in marks: m.camera = c_

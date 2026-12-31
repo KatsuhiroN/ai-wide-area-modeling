@@ -14,6 +14,7 @@ absolute score. Judge with your eyes: what is missing, what is offset, what face
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from project import Project
+from photos import flat
 from PIL import Image, ImageDraw, ImageFilter
 
 ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("set"); ap.add_argument("--tile", type=int, default=360)
@@ -36,7 +37,7 @@ def dilate(b, r):
 
 rows, report = [], []
 for c in cams:
-    stem = os.path.splitext(c["name"])[0]
+    stem = flat(c["name"])
     gs_p = os.path.join(P.dir, "views", a.set, "gs_" + stem + ".png"); bl_p = os.path.join(sh, "views", a.set, "bl_" + stem + ".png")
     W = T; H = max(1, round(T * c["h"] / c["w"]))
     def load(p, mode="RGB"):

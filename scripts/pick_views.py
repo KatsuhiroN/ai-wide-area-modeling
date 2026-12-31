@@ -35,7 +35,7 @@ sh = P.cfg.get("shared_dir")
 if sh and os.path.isdir(sh):
     od = os.path.join(sh, "views", a.set); os.makedirs(od, exist_ok=True)
     for c in cams:
-        q = os.path.join(od, "photo_" + os.path.splitext(c["name"])[0] + ".jpg")
+        q = os.path.join(od, "photo_" + c["stem"] + ".jpg")
         im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((1280, 1280)); im.save(q, quality=90); c["photo_shared"] = q
 print(views.write_set(P, a.set, cams))
 for c, k in zip(cams, pick): print("  %-34s az %5.1f d %5.1f loc %s" % (c["name"], k[3], k[1], np.round(c["loc"], 1).tolist()))
@@ -43,5 +43,5 @@ if a.sheet:
     T = 480; cols = 4; rows = (len(cams) + cols - 1) // cols; S = Image.new("RGB", (cols * T, rows * T))
     for i, (c, k) in enumerate(zip(cams, pick)):
         im = Image.open(c["photo"]).convert("RGB"); im.thumbnail((T, T)); S.paste(im, ((i % cols) * T, (i // cols) * T))
-        ImageDraw.Draw(S).text(((i % cols) * T + 4, (i // cols) * T + 4), "%s az%.0f d%.0f" % (c["name"][13:-4], k[3], k[1]), fill=(255, 255, 0))
+        ImageDraw.Draw(S).text(((i % cols) * T + 4, (i // cols) * T + 4), "%s az%.0f d%.0f" % (c["stem"][-26:], k[3], k[1]), fill=(255, 255, 0))
     S.save(a.sheet); print(a.sheet)

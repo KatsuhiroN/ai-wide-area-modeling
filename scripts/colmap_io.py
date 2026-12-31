@@ -8,13 +8,15 @@ r"""Read COLMAP sparse models (text or binary) and project points into the photo
 
 Conventions: COLMAP camera axes are x right, y DOWN, z forward. R = qvec2rotmat(q) maps world -> camera,
 C = -R^T t, and the camera axes in world coordinates are the columns of R^T.
-Distortion parameters are read but ignored by project() (fine for PINHOLE / undistorted 3DGS datasets).
+project() and pixel_ray() are for pinhole cameras: other lenses are straightened by setup_project.py first (lens.py has their formulas).
 """
 import os, struct, numpy as np
 
 CAMERA_MODELS = {0: ("SIMPLE_PINHOLE", 3), 1: ("PINHOLE", 4), 2: ("SIMPLE_RADIAL", 4), 3: ("RADIAL", 5), 4: ("OPENCV", 8),
                  5: ("OPENCV_FISHEYE", 8), 6: ("FULL_OPENCV", 12), 7: ("FOV", 5), 8: ("SIMPLE_RADIAL_FISHEYE", 4),
-                 9: ("RADIAL_FISHEYE", 5), 10: ("THIN_PRISM_FISHEYE", 12)}
+                 9: ("RADIAL_FISHEYE", 5), 10: ("THIN_PRISM_FISHEYE", 12), 11: ("RAD_TAN_THIN_PRISM_FISHEYE", 16), 12: ("SIMPLE_DIVISION", 4),
+                 13: ("DIVISION", 5), 14: ("SIMPLE_FISHEYE", 3), 15: ("FISHEYE", 4), 16: ("EUCM", 6), 17: ("EQUIRECTANGULAR", 2)}
+ONE_FOCAL = {"SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "SIMPLE_DIVISION", "SIMPLE_FISHEYE"}
 
 def qvec2rotmat(q):
     w, x, y, z = np.asarray(q, float) / np.linalg.norm(q)
@@ -25,9 +27,13 @@ def qvec2rotmat(q):
 def intrinsics(cam):
     """(fx, fy, cx, cy) for any COLMAP model."""
     m, p = cam["model"], cam["params"]
-    if m in ("SIMPLE_PINHOLE", "SIMPLE_RADIAL", "RADIAL", "SIMPLE_RADIAL_FISHEYE", "RADIAL_FISHEYE", "FOV"):
-        return p[0], p[0], p[1], p[2]
+    if m == "EQUIRECTANGULAR": return cam["width"] / (2 * np.pi), cam["height"] / np.pi, cam["width"] / 2, cam["height"] / 2
+    if m in ONE_FOCAL: return p[0], p[0], p[1], p[2]
     return p[0], p[1], p[2], p[3]
+
+def extra(cam):
+    """distortion parameters: what follows focal length and principal point"""
+    return [] if cam["model"] == "EQUIRECTANGULAR" else cam["params"][3 if cam["model"] in ONE_FOCAL else 4:]
 
 def find_sparse(root):
     for d in (root, os.path.join(root, "sparse", "0"), os.path.join(root, "sparse"), os.path.join(root, "colmap", "sparse", "0")):

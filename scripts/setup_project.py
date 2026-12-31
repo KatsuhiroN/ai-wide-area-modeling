@@ -2,13 +2,16 @@ r"""Create project.json from a COLMAP folder and, if there is one, the 3DGS that
 
 usage: python setup_project.py <project_dir> [--sfm DIR] [--splat RUN_FOLDER_OR_PLY] [--up auto|cameras|ground|x,y,z]
                                [--ref view|<slot 1-5>|<image name>] [--scale M_PER_UNIT | --cam-height-m 1.6]
-                               [--shared BLENDER_SHARED_DIR] [--exe spirula.exe]
+                               [--images PHOTO_DIR] [--shared BLENDER_SHARED_DIR] [--exe spirula.exe]
 
 What it does
   1. Splats (--splat, usually <dataset>/outputs/<run>): the newest .ply, the dataset it was trained on (= --sfm if that is not given)
      and the shift and scale Spirula trained in (scene_transform.json: ply = s * R @ raw + t).  Without --splat only COLMAP is used.
   2. Checks that the splats lie where the COLMAP points are (if not: another dataset, or a model moved in the editor
      -> stop and investigate).
+     Photos: found from what Spirula wrote down (config.json, .spirula-dataset.json), also in another place than the COLMAP files and
+     in sub-folders, and linked to the COLMAP image names (photos.py); --images only when they were moved since.
+     Distorted, fisheye and 360 degree photos are straightened into <project_dir>/pinhole (lens.py); everything after that uses those.
   3. Up direction: mean "up" (-y) of all training cameras as a prior, refined by a RANSAC plane through sparse points
      BELOW the cameras (floor / ground / table). SfM frames are usually tilted (20 deg was seen), so never assume raw z is up.
   4. Model frame: origin on that plane under the reference camera (nearest training camera to the view the user saved last
@@ -19,12 +22,12 @@ What it does
 """
 import sys, os, json, argparse, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import colmap_io
+import colmap_io, photos, lens
 
 ap = argparse.ArgumentParser()
 ap.add_argument("project_dir"); ap.add_argument("--sfm"); ap.add_argument("--up", default="auto"); ap.add_argument("--ref", default="view")
 ap.add_argument("--scale", type=float); ap.add_argument("--cam-height-m", type=float, default=1.6); ap.add_argument("--shared", default="")
-ap.add_argument("--splat"); ap.add_argument("--exe"); ap.add_argument("--rescale", nargs=2, metavar=("M_PER_UNIT", "REASON"))
+ap.add_argument("--splat"); ap.add_argument("--images"); ap.add_argument("--exe"); ap.add_argument("--rescale", nargs=2, metavar=("M_PER_UNIT", "REASON"))
 a = ap.parse_args()
 os.makedirs(a.project_dir, exist_ok=True); PJ = os.path.join(a.project_dir, "project.json")
 
@@ -46,14 +49,21 @@ sfm = a.sfm or (splat.sfm if splat else None)
 if not sfm: sys.exit("give --sfm (COLMAP folder)" + (": the run does not name a dataset that exists here" if splat else " or --splat (run folder of Spirula Studio)"))
 sparse = colmap_io.find_sparse(sfm)
 cams, imgs, _ = colmap_io.read_model(sparse, with_points=False)
-images_dir = splat.images_dir if splat and splat.images_dir and os.path.isdir(splat.images_dir) else os.path.join(sfm, "images")
+print("COLMAP: %s  %d images, %d camera models" % (sparse, len(imgs), len(cams)))
+dirs = photos.folders([splat.dataset if splat else None, sfm], splat.config if splat else None, a.images); found = photos.link(imgs, dirs); photos.report(imgs, dirs, *found)
+images_dir, photo_files, lens_cfg = found[0] or os.path.join(sfm, "images"), found[1], None; gone = set(found[2] + found[3])
+bent = sorted({cams[i["camera_id"]]["model"] for i in imgs.values() if not lens.is_pinhole(cams[i["camera_id"]])})
+if bent:
+    if len(gone) == len(imgs): sys.exit("the photos have a %s lens and must be straightened first, but none was found: give --images DIR" % ", ".join(bent))
+    print("lens: %s" % ", ".join(bent)); out = os.path.join(os.path.abspath(a.project_dir), "pinhole")
+    files = lens.pinhole(cams, imgs, lambda n: None if n in gone else photo_files.get(n) or os.path.join(images_dir, n), sparse, out)
+    lens_cfg = dict(models=bent, sparse_dir=sparse, images_dir=images_dir); sparse = os.path.join(out, "sparse", "0"); images_dir = os.path.join(out, "images")
+    photo_files = {n: p for n, p in files.items() if p and os.path.normpath(p) != os.path.normpath(os.path.join(images_dir, n))}; old = imgs; cams, imgs, _ = colmap_io.read_model(sparse, with_points=False)
+    if a.ref in old and a.ref not in imgs: a.ref = "%s_front%s" % os.path.splitext(a.ref)
 names = sorted(imgs); C = np.array([colmap_io.cam_center(imgs[n]) for n in names])
 D = np.array([colmap_io.cam_axes(imgs[n])[1] for n in names])          # camera "down"
-print("COLMAP: %s  %d images, %d camera models" % (sparse, len(imgs), len(cams)))
 
 pts = colmap_io.read_points(sparse)["xyz"]
-bent = sorted({c["model"] for c in cams.values() if "FISHEYE" in c["model"] or any(abs(v) > 1e-6 for v in c["params"][{"SIMPLE_PINHOLE": 3, "PINHOLE": 4, "SIMPLE_RADIAL": 3, "RADIAL": 3}.get(c["model"], 4):])})
-if bent: print("  WARNING: lens distortion (%s). The tools here project as a pinhole camera: undistort the photos first (colmap image_undistorter)" % ", ".join(bent))
 
 # ---- 2. consistency splats <-> COLMAP --------------------------------------------------------------------------
 if splat and is_plain(splat.ply):
@@ -129,7 +139,7 @@ origin = Cref - (Cref @ up - plane_d) * up
 if a.scale: S, src = a.scale, "given (--scale)"
 else: S, src = a.cam_height_m / cam_h, "ASSUMED camera height %.2f m above ground (verify with known dimensions)" % a.cam_height_m
 
-cfg = dict(sfm_dir=sfm, sparse_dir=sparse, images_dir=images_dir, shared_dir=a.shared,
+cfg = dict(sfm_dir=sfm, sparse_dir=sparse, images_dir=images_dir, photo_files=photo_files, lens=lens_cfg, shared_dir=a.shared,
            splat=splat.cfg(a.exe) if splat else None,
            frame=dict(R=R.tolist(), origin_raw=origin.tolist(), up_raw=up.tolist(), up_method=a.up, ref_camera=ref,
                       ground_d=plane_d, note="model = S * R @ (raw - origin_raw); Z up, metres"),
